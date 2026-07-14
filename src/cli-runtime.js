@@ -13,7 +13,7 @@ import {
 } from "./terminal/viewport.js";
 
 const HORIZONTAL_SCROLL_STEP = 4;
-const TICK_INTERVAL_MS = 100;
+export const TICK_INTERVAL_MS = 30;
 
 // Walks the AST once collecting every `@on ...` handler by event kind: fired
 // once at startup ("open"), once per frame-loop tick ("tick"), by

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { runCli } from "../src/cli-runtime.js";
+import { runCli, TICK_INTERVAL_MS } from "../src/cli-runtime.js";
 
 // Each runCli() call registers a SIGINT/SIGTERM listener that (by design)
 // only ever gets cleaned up on shutdown — which these tests deliberately
@@ -192,11 +192,11 @@ describe("runCli - the clock", () => {
 
         assert.match(fake.visibleText(), /frame 0, 0ms/);
 
-        t.mock.timers.tick(100);
-        assert.match(fake.visibleText(), /frame 1, 100ms/);
+        t.mock.timers.tick(TICK_INTERVAL_MS);
+        assert.match(fake.visibleText(), new RegExp(`frame 1, ${TICK_INTERVAL_MS}ms`));
 
-        t.mock.timers.tick(100);
-        assert.match(fake.visibleText(), /frame 2, 200ms/);
+        t.mock.timers.tick(TICK_INTERVAL_MS);
+        assert.match(fake.visibleText(), new RegExp(`frame 2, ${TICK_INTERVAL_MS * 2}ms`));
     });
 
     test("@on open runs its statements exactly once before the first render", () => {
