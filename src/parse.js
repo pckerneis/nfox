@@ -207,7 +207,7 @@ const TableParser = {
 // raw (unparsed) lines up to the matching `@end`, tracking nesting depth so
 // an inner directive's own `@else`/`@end` doesn't get mistaken for this
 // block's terminator. `withElse` additionally splits on a same-depth `@else`.
-const OPENING_DIRECTIVE_PATTERN = /^@(if|on|canvas)\b/;
+const OPENING_DIRECTIVE_PATTERN = /^@(if|on|canvas|for)\b/;
 
 function readDirectiveBody(cursor, { withElse = false } = {}) {
 
@@ -277,6 +277,39 @@ const ConditionalParser = {
             test,
             consequent: parseBlocks(new Cursor(consequent.join("\n"))),
             alternate: alternate ? parseBlocks(new Cursor(alternate.join("\n"))) : null
+        };
+    }
+
+};
+
+const FOR_PATTERN = /^@for\s+([A-Za-z_][A-Za-z0-9_]*)\s+in\s+(.+)$/;
+
+const LoopParser = {
+
+    name: "loop",
+
+    match(cursor) {
+        return cursor.peek().trim().startsWith("@for ");
+    },
+
+    parse(cursor) {
+
+        const lineNo = cursor.line;
+        const line = cursor.next().trim();
+        const match = line.match(FOR_PATTERN);
+
+        if (!match)
+            throw new Error(`Invalid "@for name in expr" (line ${lineNo + 1})`);
+
+        const [, itemName, iterableText] = match;
+        const iterable = parseDirectiveExpression(iterableText, lineNo);
+        const { consequent } = readDirectiveBody(cursor);
+
+        return {
+            type: "loop",
+            itemName,
+            iterable,
+            children: parseBlocks(new Cursor(consequent.join("\n")))
         };
     }
 
@@ -366,6 +399,7 @@ const specialBlockParsers = [
     ListParser,
     TableParser,
     ConditionalParser,
+    LoopParser,
     HandlerParser,
     CanvasParser
 ];
@@ -787,6 +821,7 @@ const ActionParser = {
 
 const LINK_PATTERN = /^\[([^\]]*)\]\(([^)]*)\)/;
 const URL_SCHEME_PATTERN = /^[a-z][a-z0-9+.-]*:\/\//i;
+const URL_EXPR_PATTERN = /^\{(.*)\}$/;
 
 const LinkParser = {
 
@@ -805,10 +840,15 @@ const LinkParser = {
 
         cursor.pos += full.length;
 
+        // A URL that's *entirely* one `{expr}` (e.g. a search result's
+        // `({doc.path})`) is evaluated against state at render time instead
+        // of being a literal address — see collectFocusables/renderInlineNodeAnsi.
+        const urlExprMatch = url.match(URL_EXPR_PATTERN);
+
         return {
             type: "link",
-            url,
-            external: URL_SCHEME_PATTERN.test(url),
+            ...(urlExprMatch ? { urlExpr: parseExpression(urlExprMatch[1]) } : { url }),
+            external: urlExprMatch ? false : URL_SCHEME_PATTERN.test(url),
             children: parseInline(label, contentLineMap)
         };
     }

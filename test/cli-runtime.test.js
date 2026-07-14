@@ -494,6 +494,90 @@ describe("runCli - create action", () => {
 
 });
 
+describe("runCli - search action", () => {
+
+    function writeSearchSite() {
+        const siteDir = join(dir, "search-site");
+        mkdirSync(siteDir, { recursive: true });
+        writeFileSync(join(siteDir, "apple.nfox"), [
+            "---",
+            "title: Apple Pie",
+            "---",
+            "the apple page"
+        ].join("\n"));
+        writeFileSync(join(siteDir, "banana.nfox"), "the banana page"); // no title -> falls back to filename
+        writeFileSync(join(siteDir, "index.nfox"), [
+            "---",
+            "model:",
+            "  query: \"\"",
+            "---",
+            "[input:query] [action:search|Search]",
+            "",
+            "@on open",
+            'docs = search("")',
+            "@end",
+            "",
+            "@on action:search",
+            "docs = search(query)",
+            "@end",
+            "",
+            "@if docs.length == 0",
+            "No matches.",
+            "@else",
+            "@for doc in docs",
+            "[{doc.title}]({doc.path})",
+            "@end",
+            "@end"
+        ].join("\n"));
+        return siteDir;
+    }
+
+    test("shows every document by default, before typing a query", () => {
+        const fake = createFakeScreen();
+        runCli(writeSearchSite(), { screen: fake.screen });
+
+        assert.match(fake.visibleText(), /Apple Pie/);
+        assert.match(fake.visibleText(), /banana/);
+    });
+
+    test("typing a query and pressing Search narrows the results", () => {
+        const fake = createFakeScreen();
+        runCli(writeSearchSite(), { screen: fake.screen });
+
+        fake.pressText("apple"); // query input is focused by default
+        fake.pressKey("tab"); // -> the Search button
+        fake.pressKey("enter");
+
+        assert.match(fake.visibleText(), /Apple Pie/);
+        assert.doesNotMatch(fake.visibleText(), /banana/);
+    });
+
+    test("a query matching nothing shows the empty state", () => {
+        const fake = createFakeScreen();
+        runCli(writeSearchSite(), { screen: fake.screen });
+
+        fake.pressText("no-such-title");
+        fake.pressKey("tab");
+        fake.pressKey("enter");
+
+        assert.match(fake.visibleText(), /No matches\./);
+    });
+
+    test("pressing Enter on a result link navigates to that document", () => {
+        const fake = createFakeScreen();
+        runCli(writeSearchSite(), { screen: fake.screen });
+
+        fake.pressText("apple");
+        fake.pressKey("tab"); // -> Search button
+        fake.pressKey("enter"); // narrows to just apple.nfox
+        fake.pressKey("tab"); // -> the one result link
+        fake.pressKey("enter"); // follow it
+
+        assert.match(fake.visibleText(), /the apple page/);
+    });
+
+});
+
 describe("runCli - conditionals", () => {
 
     test("a conditional's rendered branch switches live as bound state changes", () => {

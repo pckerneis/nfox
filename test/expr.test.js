@@ -152,6 +152,31 @@ describe("parseExpression / evaluate - function calls", () => {
 
 });
 
+describe("parseExpression / evaluate - member access", () => {
+
+    test("reads a property off a state object", () => {
+        assert.equal(evalExpr("doc.title", { doc: { title: "hello" } }), "hello");
+    });
+
+    test("chains through nested objects", () => {
+        assert.equal(evalExpr("a.b.c", { a: { b: { c: 42 } } }), 42);
+    });
+
+    test("array.length works via member access, with no dedicated function", () => {
+        assert.equal(evalExpr("docs.length", { docs: [] }), 0);
+        assert.equal(evalExpr("docs.length", { docs: [1, 2, 3] }), 3);
+    });
+
+    test("returns undefined for a missing property rather than throwing", () => {
+        assert.equal(evalExpr("doc.missing", { doc: {} }), undefined);
+    });
+
+    test("throws when a property name is missing after a dot", () => {
+        assert.throws(() => parseExpression("doc."), /Expected a property name/);
+    });
+
+});
+
 describe("parseExpression - error handling", () => {
 
     test("throws on an unterminated string", () => {
@@ -231,6 +256,20 @@ describe("statements", () => {
 
     test("executeStatement throws on a call statement with no matching effect", () => {
         assert.throws(() => executeStatement(parseStatement("create(1)"), {}), /Unknown action "create"/);
+    });
+
+    test("an assignment whose right-hand side is a bare call dispatches to the matching effect and stores its return value", () => {
+        const state = { query: "cat" };
+        executeStatement(parseStatement("docs = search(query)"), state, {
+            search: q => [{ title: q.toUpperCase() }]
+        });
+        assert.deepEqual(state.docs, [{ title: "CAT" }]);
+    });
+
+    test("an assignment whose right-hand side is a call with no matching effect falls back to pure evaluate", () => {
+        const state = {};
+        executeStatement(parseStatement("x = floor(1.9)"), state, {});
+        assert.equal(state.x, 1);
     });
 
 });

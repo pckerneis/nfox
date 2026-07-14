@@ -180,6 +180,18 @@ describe("parseDocument - links", () => {
         ]);
     });
 
+    test("a URL that's a single {expr} parses to urlExpr instead of a literal url, and is treated as internal", () => {
+        const ast = parseDocument("[{doc.title}]({doc.path})");
+        const link = ast.children[0].children[0];
+        assert.equal(link.url, undefined);
+        assert.deepEqual(link.urlExpr, {
+            type: "member",
+            object: { type: "ident", name: "doc" },
+            property: "path"
+        });
+        assert.equal(link.external, false);
+    });
+
 });
 
 describe("parseDocument - input and action widgets", () => {
@@ -252,6 +264,33 @@ describe("parseDocument - conditionals", () => {
 
     test("throws on an unterminated conditional", () => {
         assert.throws(() => parseDocument("@if a\nno end"), /Unterminated block/);
+    });
+
+});
+
+describe("parseDocument - loops", () => {
+
+    test("parses an @for name in expr / @end", () => {
+        const ast = parseDocument("@for doc in docs\n[{doc.title}]({doc.path})\n@end");
+        const loop = ast.children[0];
+        assert.equal(loop.type, "loop");
+        assert.equal(loop.itemName, "doc");
+        assert.deepEqual(loop.iterable, { type: "ident", name: "docs" });
+        assert.equal(loop.children[0].type, "paragraph");
+    });
+
+    test("a conditional nested inside a loop body still finds its own @end", () => {
+        const ast = parseDocument("@for doc in docs\n@if doc.title\nshown\n@end\n@end");
+        const loop = ast.children[0];
+        assert.equal(loop.children[0].type, "conditional");
+    });
+
+    test("throws on an invalid @for line", () => {
+        assert.throws(() => parseDocument("@for docs\nx\n@end"), /Invalid "@for name in expr"/);
+    });
+
+    test("throws on an unterminated loop", () => {
+        assert.throws(() => parseDocument("@for doc in docs\nno end"), /Unterminated block/);
     });
 
 });

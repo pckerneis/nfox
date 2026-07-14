@@ -35,8 +35,10 @@ function renderInlineNodeAnsi(node, state, focus = {}) {
             return fgColor(node.color) + renderInlineAnsi(node.children, state, focus) + RESET;
         case "colorBg":
             return bgColor(node.color) + renderInlineAnsi(node.children, state, focus) + RESET;
-        case "link":
-            return (node.external ? GRAY : ACCENT) + UNDERLINE + (focus.link === node.url ? REVERSE : "") + renderInlineAnsi(node.children, state, focus) + RESET;
+        case "link": {
+            const url = node.urlExpr ? String(evaluate(node.urlExpr, state)) : node.url;
+            return (node.external ? GRAY : ACCENT) + UNDERLINE + (focus.link === url ? REVERSE : "") + renderInlineAnsi(node.children, state, focus) + RESET;
+        }
         case "input":
             return ACCENT + (focus.input === node.name ? REVERSE : "") + "[" + String(state[node.name] ?? "") + "]" + RESET;
         case "textarea": {
@@ -135,10 +137,10 @@ export function renderAsAnsi(ast, options = {}) {
     // GRAY+ITALIC wrap for this line, so a nested quote contributes only its
     // own "> " marker instead of re-wrapping (which would emit a RESET that
     // prematurely clears the outer quote's styling for later siblings).
-    function renderNode(node, currentIndent, inQuote = false) {
+    function renderNode(node, currentIndent, inQuote = false, state) {
         switch (node.type) {
             case "document":
-                return joinBlocks(node.children.map(child => renderNode(child, currentIndent)));
+                return joinBlocks(node.children.map(child => renderNode(child, currentIndent, false, state)));
             case "heading":
                 const wrappedHeading = wrapText(renderInlineAnsi(node.children, state), currentIndent);
                 return BOLD + "#".repeat(node.level) + " " + wrappedHeading + RESET;
@@ -166,7 +168,7 @@ export function renderAsAnsi(ast, options = {}) {
             }
             case "quote": {
                 const childIndent = currentIndent + 2;
-                const childContent = joinBlocks(node.children.map(child => renderNode(child, childIndent, true)));
+                const childContent = joinBlocks(node.children.map(child => renderNode(child, childIndent, true, state)));
                 const body = childContent.split("\n")
                     .map(line => line.slice(0, currentIndent) + "> " + line.slice(childIndent))
                     .join("\n");
@@ -189,7 +191,14 @@ export function renderAsAnsi(ast, options = {}) {
             }
             case "conditional": {
                 const branch = evaluate(node.test, state) ? node.consequent : node.alternate;
-                return joinBlocks((branch ?? []).map(child => renderNode(child, currentIndent)));
+                return joinBlocks((branch ?? []).map(child => renderNode(child, currentIndent, false, state)));
+            }
+            case "loop": {
+                const items = evaluate(node.iterable, state) ?? [];
+                return joinBlocks(items.flatMap(item => {
+                    const childState = { ...state, [node.itemName]: item };
+                    return node.children.map(child => renderNode(child, currentIndent, false, childState));
+                }));
             }
             case "canvas": {
                 const indentStr = " ".repeat(currentIndent);
@@ -202,5 +211,5 @@ export function renderAsAnsi(ast, options = {}) {
         }
     }
 
-    return renderNode(ast, indent);
+    return renderNode(ast, indent, false, state);
 }

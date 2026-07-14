@@ -101,6 +101,10 @@ and text colour both set with the raw code:
 [Relative links](/) navigates inside the platform; an external address like
 [example.com](https://example.com) opens elsewhere.
 
+A URL that's a single `{expr}` — `({doc.path})`, not `(some/{expr}/path)` — is
+computed against state instead of being a literal address; see `## loops` and
+`## search` below, where a link's target comes from an array item.
+
 ## input
 
 Name: [input:name] — a text field bound to `state.name`, live: {name}.
@@ -142,6 +146,12 @@ combines it with `[input:]` and `[textarea:]`.
 and a ternary like `{presses > 0 ? "yes" : "no"}` reads
 {presses > 0 ? "yes" : "no"}.
 
+`doc.title` reads a property off an object value with `.` — the only way
+state holds a value like that today is an array handed back by an effect
+(see `## search` below); `doc.title` won't work unless `doc` is bound by a
+`@for` first. `.length` on an array works the same way, with no dedicated
+function needed.
+
 ## conditionals
 
 `@if`/`@else`/`@end` pick a branch by condition:
@@ -151,6 +161,31 @@ you've pressed the button {presses} time{presses == 1 ? "" : "s"}.
 @else
 you haven't pressed the button yet — try it above.
 @end
+
+## loops
+
+`@for name in expr` / `@end` renders its body once per array item, binding
+`name` to that item — the array itself has to come from somewhere else
+(state seeded in frontmatter can't spell out an array literal; see
+`## search` for where this one comes from):
+
+@on open
+pages = search("")
+@end
+
+@for doc in pages
+[{doc.title}]({doc.path})
+@end
+
+## search
+
+`search(query)` is a statement-with-a-return-value (`pages = search(query)`
+above): it scans every document under the root folder and returns the ones
+whose title (or filename, if a document has no `title:` frontmatter)
+contains `query`, case-insensitively — an empty query matches everything.
+Each result is `{ title, path }`; `path` is root-relative, ready to drop
+straight into a computed link's `({expr})`, as above. See [search](search)
+for a working search box built on it.
 
 ## tables
 

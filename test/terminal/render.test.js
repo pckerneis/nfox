@@ -266,6 +266,29 @@ describe("renderAsAnsi", () => {
         assert.equal(renderAsAnsi(ast), "");
     });
 
+    test("renders a loop body once per array item, with itemName bound in a child scope", () => {
+        const ast = {
+            type: "document",
+            model: { items: ["a", "b"] },
+            children: [{
+                type: "loop",
+                itemName: "n",
+                iterable: { type: "ident", name: "items" },
+                children: [{ type: "paragraph", children: [{ type: "expr", node: { type: "ident", name: "n" } }] }]
+            }]
+        };
+        assert.equal(renderAsAnsi(ast), "a\n\nb");
+    });
+
+    test("resolves a computed link target (urlExpr) against state", () => {
+        const ast = {
+            type: "document",
+            model: { doc: { path: "/x" } },
+            children: [{ type: "paragraph", children: [{ type: "link", urlExpr: { type: "member", object: { type: "ident", name: "doc" }, property: "path" }, external: false, children: [{ type: "text", text: "go" }] }] }]
+        };
+        assert.equal(renderAsAnsi(ast), "\x1b[36m\x1b[4mgo\x1b[0m");
+    });
+
     test("renders a canvas cell grid using x/y in scope, with 256-colour fg", () => {
         const ast = {
             type: "document",

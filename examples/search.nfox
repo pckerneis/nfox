@@ -1,0 +1,29 @@
+---
+title: search
+model:
+  query: ""
+---
+
+# search
+
+Search every document in this folder by title (or, for one with no
+`title:` frontmatter, its filename). Type a query and press **Search** —
+or leave it empty and press **Search** to see everything again.
+
+[input:query] [action:search|Search]
+
+@on open
+docs = search("")
+@end
+
+@on action:search
+docs = search(query)
+@end
+
+@if docs.length == 0
+No matches.
+@else
+@for doc in docs
+- [{doc.title}]({doc.path})
+@end
+@end

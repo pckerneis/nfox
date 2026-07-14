@@ -37,7 +37,10 @@ const { GRAY, ACCENT, RESET, BOLD, ITALIC } = styles;
 // the focused input/action/link is highlighted in place — nothing about
 // *finding* them needs a second pass over the tree.
 
-function collectFocusables(children, focusables, blockIndex) {
+// `state` is only needed to resolve a computed link target (`urlExpr`, from
+// a URL that's a single `{expr}` rather than a literal address) into a
+// concrete string at the moment it's collected.
+function collectFocusables(children, focusables, blockIndex, state) {
     for (const child of children) {
         if (child.type === "input")
             focusables.push({ type: "input", name: child.name, blockIndex });
@@ -45,10 +48,11 @@ function collectFocusables(children, focusables, blockIndex) {
             focusables.push({ type: "textarea", name: child.name, blockIndex });
         else if (child.type === "action")
             focusables.push({ type: "action", id: child.id, label: child.label, blockIndex });
-        else if (child.type === "link")
-            focusables.push({ type: "link", url: child.url, external: child.external, blockIndex });
-        else if (child.children)
-            collectFocusables(child.children, focusables, blockIndex);
+        else if (child.type === "link") {
+            const url = child.urlExpr ? String(evaluate(child.urlExpr, state)) : child.url;
+            focusables.push({ type: "link", url, external: child.external, blockIndex });
+        } else if (child.children)
+            collectFocusables(child.children, focusables, blockIndex, state);
     }
 }
 
@@ -86,7 +90,7 @@ function layoutList(node, width, state, focus, focusables, blockIndex) {
     const bodyWidth = Math.max(1, width - marker.length);
 
     return node.items.flatMap(item => {
-        collectFocusables(item.children, focusables, blockIndex);
+        collectFocusables(item.children, focusables, blockIndex, state);
         return wrapToLines(renderInlineAnsi(item.children, state, focus), bodyWidth).map((line, i) => ({
             text: (i === 0 ? marker : " ".repeat(marker.length)) + line
         }));
@@ -94,8 +98,8 @@ function layoutList(node, width, state, focus, focusables, blockIndex) {
 }
 
 function layoutTable(node, state, focus, focusables, blockIndex) {
-    node.header.forEach(cell => collectFocusables(cell.children, focusables, blockIndex));
-    node.rows.forEach(row => row.forEach(cell => collectFocusables(cell.children, focusables, blockIndex)));
+    node.header.forEach(cell => collectFocusables(cell.children, focusables, blockIndex, state));
+    node.rows.forEach(row => row.forEach(cell => collectFocusables(cell.children, focusables, blockIndex, state)));
     return renderTableRows(node, state, focus).map(text => ({ text }));
 }
 
@@ -120,12 +124,12 @@ export function buildLayout(ast, width, state = {}, focus = {}) {
     // that emits nothing, must not leave a stray blank line behind, so the
     // separator is placed only once we know the current node actually
     // produced output, and only if some earlier sibling did too.
-    function emitSiblings(nodes, innerWidth, marker) {
+    function emitSiblings(nodes, innerWidth, marker, state) {
         let hasVisiblePrior = false;
 
         nodes.forEach(node => {
             const before = lines.length;
-            emit(node, innerWidth, marker);
+            emit(node, innerWidth, marker, state);
             const emitted = lines.length > before;
 
             if (emitted && hasVisiblePrior) {
@@ -142,19 +146,25 @@ export function buildLayout(ast, width, state = {}, focus = {}) {
     // quotes. It's colored once per line here rather than once per quote
     // level, so a nested quote's own RESET can never clear an ancestor
     // quote's styling for the rest of that line.
-    function emit(node, innerWidth, marker) {
+    function emit(node, innerWidth, marker, state) {
         if (node.type === "handler")
             return;
 
         if (node.type === "quote") {
             const quoteInnerWidth = Math.max(1, innerWidth - 2);
-            emitSiblings(node.children, quoteInnerWidth, marker + "> ");
+            emitSiblings(node.children, quoteInnerWidth, marker + "> ", state);
             return;
         }
 
         if (node.type === "conditional") {
             const branch = evaluate(node.test, state) ? node.consequent : node.alternate;
-            emitSiblings(branch ?? [], innerWidth, marker);
+            emitSiblings(branch ?? [], innerWidth, marker, state);
+            return;
+        }
+
+        if (node.type === "loop") {
+            const items = evaluate(node.iterable, state) ?? [];
+            items.forEach(item => emitSiblings(node.children, innerWidth, marker, { ...state, [node.itemName]: item }));
             return;
         }
 
@@ -183,7 +193,7 @@ export function buildLayout(ast, width, state = {}, focus = {}) {
         const blockIndex = blocks.length;
 
         if (node.type === "heading" || node.type === "paragraph")
-            collectFocusables(node.children, focusables, blockIndex);
+            collectFocusables(node.children, focusables, blockIndex, state);
 
         const plainLines =
             node.type === "heading" ? layoutHeading(node, innerWidth, state, focus) :
@@ -204,7 +214,7 @@ export function buildLayout(ast, width, state = {}, focus = {}) {
         });
     }
 
-    emitSiblings(ast.children, width, "");
+    emitSiblings(ast.children, width, "", state);
 
     // Each focusable references the block it lives in (`blockIndex`); the
     // CLI runtime needs the *line* range that block occupies to decide

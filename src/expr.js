@@ -5,7 +5,7 @@
 // shape as parse.js's inline parsers.
 
 const TWO_CHAR_OPS = ["==", "!=", "<=", ">=", "&&", "||"];
-const ONE_CHAR_OPS = "+-*/%<>!?:(),";
+const ONE_CHAR_OPS = "+-*/%<>!?:(),.";
 
 function tokenize(text) {
     const tokens = [];
@@ -131,7 +131,24 @@ export function parseExpression(text) {
             return { type: "unary", op, arg: parseUnary() };
         }
 
-        return parsePrimary();
+        return parsePostfix();
+    }
+
+    // Postfix `.property` access, e.g. `doc.title` — chains (`a.b.c`) fall
+    // out of the loop naturally. Sits above parsePrimary so it also applies
+    // to a call's result or a parenthesized expression, not just a bare ident.
+    function parsePostfix() {
+        let node = parsePrimary();
+
+        while (atOp(".")) {
+            next();
+            const token = peek();
+            if (token.type !== "ident") throw new Error(`Expected a property name after "." in expression: "${text}"`);
+            next();
+            node = { type: "member", object: node, property: token.value };
+        }
+
+        return node;
     }
 
     function parsePrimary() {
@@ -228,6 +245,11 @@ export function evaluate(node, state = {}) {
             return fn(...node.args.map(arg => evaluate(arg, state)));
         }
 
+        case "member": {
+            const object = evaluate(node.object, state);
+            return object == null ? undefined : object[node.property];
+        }
+
         case "unary": {
             const value = evaluate(node.arg, state);
             return node.op === "-" ? -value : !value;
@@ -303,7 +325,10 @@ export function executeStatement(statement, state, effects = {}) {
         return;
     }
 
-    const value = evaluate(statement.expr, state);
+    const value = statement.expr.type === "call" && statement.expr.name in effects
+        ? effects[statement.expr.name](...statement.expr.args.map(arg => evaluate(arg, state)))
+        : evaluate(statement.expr, state);
+
     switch (statement.op) {
         case "=": state[statement.name] = value; break;
         case "+=": state[statement.name] += value; break;

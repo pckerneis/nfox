@@ -1,6 +1,7 @@
-import { readFileSync, writeFileSync, mkdirSync, existsSync, statSync } from "node:fs";
-import { dirname, extname, join, resolve as resolvePath } from "node:path";
+import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync, statSync } from "node:fs";
+import { dirname, extname, join, relative, basename, sep, resolve as resolvePath } from "node:path";
 import { parseDocument } from "./parse.js";
+import { parseFrontmatter } from "./frontmatter.js";
 import { styles, visibleLength, clip } from "./ansi.js";
 import { renderAsAnsi } from "./terminal/render.js";
 import { buildLayout } from "./terminal/layout.js";
@@ -62,6 +63,20 @@ function withDefaultExtension(path) {
     return extname(path) ? path : path + ".nfox";
 }
 
+// Every `.nfox` file under `baseDir`, recursively — the file list `search`'s
+// effect scans before filtering by title.
+function collectDocumentPaths(baseDir) {
+    const results = [];
+
+    for (const entry of readdirSync(baseDir, { withFileTypes: true })) {
+        const full = join(baseDir, entry.name);
+        if (entry.isDirectory()) results.push(...collectDocumentPaths(full));
+        else if (entry.name.endsWith(".nfox")) results.push(full);
+    }
+
+    return results;
+}
+
 // Wires the pure pieces (layout, viewport math) to a real terminal: owns
 // scroll/focus/app state, the tick/key/resize event loop, and drawing a
 // frame. `screen` is injectable so this can be driven by a fake in tests
@@ -104,6 +119,24 @@ export function runCli(filePath, { screen = createScreen(), openExternal = openE
             mkdirSync(dirname(target), { recursive: true });
             writeFileSync(target, content, "utf8");
             navigateTo(target);
+        },
+
+        // Every document under the root whose title (or, absent a `title:`
+        // in frontmatter, its filename) contains `query`, case-insensitively —
+        // read via parseFrontmatter alone (not the full parseDocument) so an
+        // unrelated document's malformed body can't break a search.
+        search(query) {
+            const needle = String(query ?? "").toLowerCase();
+
+            return collectDocumentPaths(rootDir)
+                .map(absPath => {
+                    const { frontmatter } = parseFrontmatter(readFileSync(absPath, "utf8"));
+                    const relPath = relative(rootDir, absPath).split(sep).join("/");
+                    const title = frontmatter.title !== undefined ? String(frontmatter.title) : basename(relPath, ".nfox");
+                    return { title, path: "/" + relPath };
+                })
+                .filter(doc => doc.title.toLowerCase().includes(needle))
+                .sort((a, b) => a.title.localeCompare(b.title));
         }
     };
 

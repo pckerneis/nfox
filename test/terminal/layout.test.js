@@ -222,6 +222,66 @@ describe("buildLayout - conditionals", () => {
 
 });
 
+describe("buildLayout - loops", () => {
+
+    test("renders the body once per array item, with itemName bound in a child scope, packed with no separator between iterations", () => {
+        const ast = doc([{
+            type: "loop",
+            itemName: "n",
+            iterable: { type: "ident", name: "items" },
+            children: [{ type: "paragraph", children: [{ type: "expr", node: { type: "ident", name: "n" } }] }]
+        }]);
+        const layout = buildLayout(ast, 80, { items: ["a", "b", "c"] });
+        assert.deepEqual(layout.lines.map(l => l.text), ["a", "b", "c"]);
+    });
+
+    test("an empty/missing iterable contributes no lines", () => {
+        const ast = doc([
+            paragraph("before"),
+            { type: "loop", itemName: "n", iterable: { type: "ident", name: "items" }, children: [paragraph("item")] },
+            paragraph("after")
+        ]);
+        const layout = buildLayout(ast, 80, { items: [] });
+        assert.deepEqual(layout.lines.map(l => l.text), ["before", "", "after"]);
+    });
+
+    test("a nested conditional inside the loop body sees the per-item state", () => {
+        const ast = doc([{
+            type: "loop",
+            itemName: "n",
+            iterable: { type: "ident", name: "items" },
+            children: [{
+                type: "conditional",
+                test: { type: "binary", op: ">", left: { type: "ident", name: "n" }, right: { type: "num", value: 1 } },
+                consequent: [paragraph("big")],
+                alternate: [paragraph("small")]
+            }]
+        }]);
+        const layout = buildLayout(ast, 80, { items: [1, 2] });
+        assert.deepEqual(layout.lines.map(l => l.text), ["small", "big"]);
+    });
+
+    test("collects a computed link's target, resolved against state, into focusables", () => {
+        const ast = doc([{
+            type: "loop",
+            itemName: "doc",
+            iterable: { type: "ident", name: "docs" },
+            children: [{
+                type: "paragraph",
+                children: [{
+                    type: "link",
+                    urlExpr: { type: "member", object: { type: "ident", name: "doc" }, property: "path" },
+                    external: false,
+                    children: [text("go")]
+                }]
+            }]
+        }]);
+        const layout = buildLayout(ast, 80, { docs: [{ path: "/a" }, { path: "/b" }] });
+        assert.deepEqual(layout.focusables.map(f => f.url), ["/a", "/b"]);
+    });
+
+});
+
 describe("buildLayout - canvas", () => {
 
     test("lays out one line per row, evaluating char/fg per cell", () => {
