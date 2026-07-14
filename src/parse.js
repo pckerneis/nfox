@@ -45,13 +45,14 @@ const HeadingParser = {
     },
 
     parse(cursor) {
+        const startLine = cursor.line;
         const line = cursor.next();
         const content = line.slice(2).trim();
 
         return {
             type: "heading",
             level: 1,
-            children: parseInline(content)
+            children: parseInline(content, new Array(content.length).fill(startLine))
         };
     }
 
@@ -123,6 +124,7 @@ const ParagraphParser = {
 
     parse(cursor) {
 
+        const startLine = cursor.line;
         const lines = [];
 
         while (!cursor.eof()) {
@@ -143,11 +145,27 @@ const ParagraphParser = {
 
         return {
             type: "paragraph",
-            children: parseInline(lines.join(" "))
+            children: parseInline(lines.join(" "), buildLineMap(lines, startLine))
         };
     }
 
 };
+
+function buildLineMap(lines, startLine) {
+
+    const map = [];
+
+    lines.forEach((line, i) => {
+
+        for (let j = 0; j < line.length; j++)
+            map.push(startLine + i);
+
+        if (i < lines.length - 1)
+            map.push(startLine + i);
+    });
+
+    return map;
+}
 
 const StrongParser = {
 
@@ -162,15 +180,16 @@ const StrongParser = {
         const end = cursor.text.indexOf("**", cursor.pos + 2);
 
         if (end === -1)
-            throw new Error("Missing closing **");
+            throw new Error(`Missing closing ** at line ${cursor.lineAt(cursor.pos) + 1}, position ${cursor.pos}`);
 
         const content = cursor.text.slice(cursor.pos + 2, end);
+        const contentLineMap = cursor.lineMap.slice(cursor.pos + 2, end);
 
         cursor.pos = end + 2;
 
         return {
             type: "strong",
-            children: parseInline(content)
+            children: parseInline(content, contentLineMap)
         };
     }
 
@@ -189,15 +208,16 @@ const EmphasisParser = {
         const end = cursor.text.indexOf("*", cursor.pos + 1);
 
         if (end === -1)
-            throw new Error("Missing closing *");
+            throw new Error(`Missing closing * at line ${cursor.lineAt(cursor.pos) + 1}, position ${cursor.pos}`);
 
         const content = cursor.text.slice(cursor.pos + 1, end);
+        const contentLineMap = cursor.lineMap.slice(cursor.pos + 1, end);
 
         cursor.pos = end + 1;
 
         return {
             type: "emphasis",
-            children: parseInline(content)
+            children: parseInline(content, contentLineMap)
         };
     }
 
@@ -216,7 +236,7 @@ const InlineCodeParser = {
         const end = cursor.text.indexOf("`", cursor.pos + 1);
 
         if (end === -1)
-            throw new Error("Missing closing `");
+            throw new Error(`Missing closing \` at line ${cursor.lineAt(cursor.pos) + 1}, position ${cursor.pos}`);
 
         const code = cursor.text.slice(cursor.pos + 1, end);
 
@@ -269,10 +289,11 @@ const inlineParsers = [
     TextParser
 ];
 
-function parseInline(text) {
+function parseInline(text, lineMap) {
 
     const cursor = {
         text,
+        lineMap,
         pos: 0,
 
         eof() {
@@ -285,6 +306,10 @@ function parseInline(text) {
 
         startsWith(value) {
             return this.text.startsWith(value, this.pos);
+        },
+
+        lineAt(pos) {
+            return this.lineMap[Math.min(pos, this.lineMap.length - 1)];
         }
     };
 
@@ -295,7 +320,7 @@ function parseInline(text) {
         const parser = inlineParsers.find(p => p.match(cursor));
 
         if (!parser)
-            throw new Error(`Unexpected character ${cursor.pos}`);
+            throw new Error(`Unexpected character "${cursor.peek()}" at line ${cursor.lineAt(cursor.pos) + 1}, position ${cursor.pos}`);
 
         children.push(parser.parse(cursor));
     }
@@ -325,7 +350,7 @@ function parseBlocks(cursor) {
         const parser = blockParsers.find(p => p.match(cursor));
 
         if (!parser)
-            throw new Error(`Unexpected line ${cursor.line}`);
+            throw new Error(`Unexpected line ${cursor.line + 1}: "${cursor.peek()}"`);
 
         children.push(parser.parse(cursor));
     }
