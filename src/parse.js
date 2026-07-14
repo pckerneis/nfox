@@ -720,6 +720,35 @@ const InputParser = {
 
 };
 
+const TEXTAREA_MARKER = "[textarea:";
+
+const TextareaParser = {
+
+    name: "textarea",
+
+    match(cursor) {
+        return cursor.startsWith(TEXTAREA_MARKER);
+    },
+
+    parse(cursor) {
+
+        const tagStart = cursor.pos;
+        const nameStart = cursor.pos + TEXTAREA_MARKER.length;
+        const nameEnd = cursor.text.indexOf("]", nameStart);
+
+        if (nameEnd === -1)
+            throw new Error(`Missing closing "]" for ${TEXTAREA_MARKER}...] at line ${cursor.lineAt(tagStart) + 1}, position ${tagStart}`);
+
+        cursor.pos = nameEnd + 1;
+
+        return {
+            type: "textarea",
+            name: cursor.text.slice(nameStart, nameEnd)
+        };
+    }
+
+};
+
 const ACTION_MARKER = "[action:";
 
 const ActionParser = {
@@ -826,6 +855,7 @@ const specialInlineParsers = [
     ColorFgParser,
     ColorBgParser,
     InputParser,
+    TextareaParser,
     ActionParser,
     LinkParser,
     ExpressionParser

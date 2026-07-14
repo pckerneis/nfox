@@ -1,0 +1,27 @@
+---
+title: create a document
+model:
+  title: ""
+  body: ""
+---
+
+# create a document
+
+Fill in a title and some content below, then create it as a brand new page
+right here in this folder.
+
+`Tab` moves between the fields and the button,
+`Enter` activates whichever one is focused (or, inside the content field,
+inserts a newline instead).
+
+**Title**: [input:title]
+
+**Content**:
+
+[textarea:body]
+
+[action:create|Create document]
+
+@on action:create
+create(title, "# " + title + "\n\n" + body)
+@end

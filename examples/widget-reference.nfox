@@ -4,6 +4,7 @@ model:
   rows: 2
   presses: 0
   name: you
+  bio: ""
   ascii: false
 ---
 # widget reference
@@ -104,6 +105,17 @@ and text colour both set with the raw code:
 
 Name: [input:name] — a text field bound to `state.name`, live: {name}.
 
+## textarea
+
+Bio:
+
+[textarea:bio]
+
+A `[textarea:name]` field is like `[input:name]` but holds more than one
+line: while it's focused, Enter inserts a newline into `state.name` instead
+of doing nothing. Tab still moves focus elsewhere (e.g. to a button) — there
+is no dedicated "submit" key.
+
 ## actions
 
 [action:demo|press me] fires a handler. Presses: {presses}
@@ -111,6 +123,18 @@ Name: [input:name] — a text field bound to `state.name`, live: {name}.
 @on action:demo
 presses += 1
 @end
+
+## create
+
+`create(path, content)` is a statement that can only appear inside an
+`@on ... @end` handler (never inside a `{expr}` — it has a side effect, so it
+isn't one of the pure functions expressions can call). It writes a new
+document to disk — resolved the same way a link's URL would be, extension
+optional — then jumps to it, the same way pressing a link does. It refuses to
+overwrite a path that already exists.
+
+See [creating a document](create-document) for a working example that
+combines it with `[input:]` and `[textarea:]`.
 
 ## expressions
 

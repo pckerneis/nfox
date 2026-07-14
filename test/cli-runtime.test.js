@@ -1,6 +1,6 @@
 import { test, describe, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runCli, TICK_INTERVAL_MS, TOAST_DURATION_MS } from "../src/cli-runtime.js";
@@ -415,6 +415,81 @@ describe("runCli - input fields", () => {
         const fake = createFakeScreen();
         runCli(filePath, { screen: fake.screen });
         assert.match(fake.rawText(), /\x1b\[7m/);
+    });
+
+});
+
+describe("runCli - textarea fields", () => {
+
+    test("typing appends to the bound state field; Enter inserts a newline; backspace removes the last character", () => {
+        const filePath = writeDoc("textarea.nfox", [
+            "---",
+            "model:",
+            "  body: \"\"",
+            "---",
+            "[textarea:body]"
+        ].join("\n"));
+
+        const fake = createFakeScreen();
+        runCli(filePath, { screen: fake.screen });
+
+        fake.pressText("ab");
+        fake.pressKey("enter");
+        fake.pressText("c");
+        assert.match(fake.visibleText(), /\[ab\]/);
+        assert.match(fake.visibleText(), /\[c\]/);
+
+        fake.pressKey("backspace");
+        assert.match(fake.visibleText(), /\[ab\]/);
+        assert.doesNotMatch(fake.visibleText(), /\[c\]/); // last (now empty) line
+    });
+
+    test("the focused textarea is highlighted in reverse video", () => {
+        const filePath = writeDoc("textarea-focus.nfox", "[textarea:x]");
+        const fake = createFakeScreen();
+        runCli(filePath, { screen: fake.screen });
+        assert.match(fake.rawText(), /\x1b\[7m/);
+    });
+
+});
+
+describe("runCli - create action", () => {
+
+    test("an action calling create(path, content) writes the file and navigates to it", () => {
+        const filePath = writeDoc("form.nfox", [
+            "[action:make|make it]",
+            "",
+            "@on action:make",
+            'create("new-doc", "the new page")',
+            "@end"
+        ].join("\n"));
+
+        const fake = createFakeScreen();
+        runCli(filePath, { screen: fake.screen });
+
+        fake.pressKey("enter");
+
+        assert.match(fake.visibleText(), /the new page/);
+        assert.equal(readFileSync(join(dir, "new-doc.nfox"), "utf8"), "the new page");
+    });
+
+    test("create refuses to overwrite an existing file and shows a toast instead", () => {
+        writeDoc("existing.nfox", "already here");
+        const filePath = writeDoc("form-existing.nfox", [
+            "[action:make|make it]",
+            "",
+            "@on action:make",
+            'create("existing", "overwritten?")',
+            "@end"
+        ].join("\n"));
+
+        const fake = createFakeScreen();
+        runCli(filePath, { screen: fake.screen });
+
+        fake.pressKey("enter");
+
+        assert.match(fake.visibleText(), /Already exists: "existing"/);
+        assert.equal(readFileSync(join(dir, "existing.nfox"), "utf8"), "already here");
     });
 
 });

@@ -189,6 +189,11 @@ describe("parseDocument - input and action widgets", () => {
         assert.deepEqual(ast.children[0].children[0], { type: "input", name: "username" });
     });
 
+    test("parses [textarea:name]", () => {
+        const ast = parseDocument("[textarea:body]");
+        assert.deepEqual(ast.children[0].children[0], { type: "textarea", name: "body" });
+    });
+
     test("parses [action:id|label]", () => {
         const ast = parseDocument("[action:demo|press me]");
         assert.deepEqual(ast.children[0].children[0], { type: "action", id: "demo", label: "press me" });

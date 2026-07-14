@@ -41,6 +41,8 @@ function collectFocusables(children, focusables, blockIndex) {
     for (const child of children) {
         if (child.type === "input")
             focusables.push({ type: "input", name: child.name, blockIndex });
+        else if (child.type === "textarea")
+            focusables.push({ type: "textarea", name: child.name, blockIndex });
         else if (child.type === "action")
             focusables.push({ type: "action", id: child.id, label: child.label, blockIndex });
         else if (child.type === "link")

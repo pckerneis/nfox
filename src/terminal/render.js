@@ -39,6 +39,12 @@ function renderInlineNodeAnsi(node, state, focus = {}) {
             return (node.external ? GRAY : ACCENT) + UNDERLINE + (focus.link === node.url ? REVERSE : "") + renderInlineAnsi(node.children, state, focus) + RESET;
         case "input":
             return ACCENT + (focus.input === node.name ? REVERSE : "") + "[" + String(state[node.name] ?? "") + "]" + RESET;
+        case "textarea": {
+            const focused = focus.textarea === node.name;
+            return String(state[node.name] ?? "").split("\n")
+                .map(line => ACCENT + (focused ? REVERSE : "") + "[" + line + "]" + RESET)
+                .join("\n");
+        }
         case "action":
             return BOLD + ACCENT + (focus.action === node.id ? REVERSE : "") + "[" + node.label + "]" + RESET;
         case "expr":
@@ -149,6 +155,7 @@ export function renderAsAnsi(ast, options = {}) {
             case "colorBg":
             case "link":
             case "input":
+            case "textarea":
             case "action":
             case "expr":
                 return renderInlineNodeAnsi(node, state);

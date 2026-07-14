@@ -194,6 +194,13 @@ describe("renderAsAnsi", () => {
         assert.equal(renderAsAnsi(ast), "\x1b[36m[you]\x1b[0m");
     });
 
+    test("renders a textarea as one bracket pair per line of its bound state value", () => {
+        const single = { type: "document", model: { body: "hi" }, children: [{ type: "paragraph", children: [{ type: "textarea", name: "body" }] }] };
+        const multi = { type: "document", model: { body: "one\ntwo" }, children: [{ type: "paragraph", children: [{ type: "textarea", name: "body" }] }] };
+        assert.equal(renderAsAnsi(single), "\x1b[36m[hi]\x1b[0m");
+        assert.equal(renderAsAnsi(multi), "\x1b[36m[one]\x1b[0m\n\x1b[36m[two]\x1b[0m");
+    });
+
     test("renders an action as its label", () => {
         const ast = { type: "document", children: [{ type: "paragraph", children: [{ type: "action", id: "demo", label: "press me" }] }] };
         assert.equal(renderAsAnsi(ast), "\x1b[1m\x1b[36m[press me]\x1b[0m");

@@ -1,4 +1,4 @@
-import { readFileSync, existsSync, statSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync, existsSync, statSync } from "node:fs";
 import { dirname, extname, join, resolve as resolvePath } from "node:path";
 import { parseDocument } from "./parse.js";
 import { styles, visibleLength, clip } from "./ansi.js";
@@ -86,12 +86,33 @@ export function runCli(filePath, { screen = createScreen(), openExternal = openE
 
     let ast, handlers, state;
 
+    // Statement-level effects reachable from any `@on ... @end` handler via a
+    // bare call statement (e.g. `create(path, content)`) — kept out of
+    // expr.js's `FUNCTIONS` table, which backs `{expr}`/`@if`/canvas cells and
+    // must stay pure. Declared before `loadDocument` runs (below) since its
+    // `@on open` handler may itself call one of these.
+    const effects = {
+        // Writes a brand new document at `path` (resolved with the same
+        // "/"-root + default-extension rules as a link) and jumps to it —
+        // refuses if something is already there rather than clobbering it.
+        create(path, content) {
+            const target = resolveInternalLink(path);
+            if (existsSync(target)) {
+                showToast(`Already exists: "${path}"`);
+                return;
+            }
+            mkdirSync(dirname(target), { recursive: true });
+            writeFileSync(target, content, "utf8");
+            navigateTo(target);
+        }
+    };
+
     function loadDocument(path) {
         const source = readFileSync(path, "utf8");
         ast = parseDocument(source);
         handlers = collectHandlers(ast.children);
         state = buildInitialState(ast);
-        executeStatements(handlers.open.flat(), state);
+        executeStatements(handlers.open.flat(), state, effects);
         currentDir = dirname(path);
     }
 
@@ -137,7 +158,7 @@ export function runCli(filePath, { screen = createScreen(), openExternal = openE
             tickTimer = setInterval(() => {
                 state.frame += 1;
                 state.time += TICK_INTERVAL_MS;
-                handlers.tick.forEach(statements => executeStatements(statements, state));
+                handlers.tick.forEach(statements => executeStatements(statements, state, effects));
                 bumpState();
                 render();
             }, TICK_INTERVAL_MS);
@@ -206,6 +227,7 @@ export function runCli(filePath, { screen = createScreen(), openExternal = openE
     function focusFor(focusables) {
         const entry = entryAt(focusables);
         if (entry?.type === "input") return { input: entry.name };
+        if (entry?.type === "textarea") return { textarea: entry.name };
         if (entry?.type === "action") return { action: entry.id };
         if (entry?.type === "link") return { link: entry.url };
         return {};
@@ -386,7 +408,7 @@ export function runCli(filePath, { screen = createScreen(), openExternal = openE
     }
 
     // Handles whatever doesn't have a fixed key binding: text entry into a
-    // focused input, activating a focused action on Enter, and any
+    // focused input/textarea, activating a focused action on Enter, and any
     // `@on key:<key>` handler. Returns whether the key was consumed (and a
     // re-render is warranted).
     function handleWidgetKey(key) {
@@ -405,8 +427,26 @@ export function runCli(filePath, { screen = createScreen(), openExternal = openE
             }
         }
 
+        if (entry?.type === "textarea") {
+            if (key === "backspace") {
+                state[entry.name] = String(state[entry.name] ?? "").slice(0, -1);
+                bumpState();
+                return true;
+            }
+            if (key === "enter") {
+                state[entry.name] = String(state[entry.name] ?? "") + "\n";
+                bumpState();
+                return true;
+            }
+            if (key.length === 1) {
+                state[entry.name] = String(state[entry.name] ?? "") + key;
+                bumpState();
+                return true;
+            }
+        }
+
         if (entry?.type === "action" && key === "enter") {
-            executeStatements(handlers.actions.get(entry.id) ?? [], state);
+            executeStatements(handlers.actions.get(entry.id) ?? [], state, effects);
             bumpState();
             return true;
         }
@@ -417,7 +457,7 @@ export function runCli(filePath, { screen = createScreen(), openExternal = openE
         }
 
         if (handlers.keys.has(key)) {
-            executeStatements(handlers.keys.get(key), state);
+            executeStatements(handlers.keys.get(key), state, effects);
             bumpState();
             return true;
         }

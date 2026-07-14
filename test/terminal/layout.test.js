@@ -263,6 +263,12 @@ describe("buildLayout - focusables", () => {
         assert.deepEqual(layout.focusables, [{ type: "input", name: "username", blockIndex: 0 }]);
     });
 
+    test("collects a textarea field in document order", () => {
+        const ast = doc([{ type: "paragraph", children: [{ type: "textarea", name: "body" }] }]);
+        const layout = buildLayout(ast, 80);
+        assert.deepEqual(layout.focusables, [{ type: "textarea", name: "body", blockIndex: 0 }]);
+    });
+
     test("collects an action button", () => {
         const ast = doc([{ type: "paragraph", children: [{ type: "action", id: "demo", label: "press me" }] }]);
         const layout = buildLayout(ast, 80);
@@ -300,6 +306,15 @@ describe("buildLayout - focusables", () => {
         const focused = buildLayout(ast, 80, { n: "hi" }, { input: "n" });
         assert.ok(!plain.lines[0].text.includes("\x1b[7m"));
         assert.ok(focused.lines[0].text.includes("\x1b[7m"));
+    });
+
+    test("highlights the focused textarea in reverse video, once per line of its value", () => {
+        const ast = doc([{ type: "paragraph", children: [{ type: "textarea", name: "body" }] }]);
+        const plain = buildLayout(ast, 80, { body: "one\ntwo" });
+        const focused = buildLayout(ast, 80, { body: "one\ntwo" }, { textarea: "body" });
+        assert.equal(plain.lines.length, 2);
+        assert.ok(!plain.lines[0].text.includes("\x1b[7m") && !plain.lines[1].text.includes("\x1b[7m"));
+        assert.ok(focused.lines[0].text.includes("\x1b[7m") && focused.lines[1].text.includes("\x1b[7m"));
     });
 
     test("highlights the focused link in reverse video", () => {

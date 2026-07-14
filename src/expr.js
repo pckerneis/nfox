@@ -27,10 +27,23 @@ function tokenize(text) {
         }
 
         if (ch === '"') {
-            const end = text.indexOf('"', i + 1);
-            if (end === -1) throw new Error(`Unterminated string in expression: "${text}"`);
-            tokens.push({ type: "str", value: text.slice(i + 1, end) });
-            i = end + 1;
+            let j = i + 1;
+            let value = "";
+
+            while (j < text.length && text[j] !== '"') {
+                if (text[j] === "\\" && j + 1 < text.length) {
+                    const esc = text[j + 1];
+                    value += esc === "n" ? "\n" : esc === "t" ? "\t" : esc;
+                    j += 2;
+                } else {
+                    value += text[j];
+                    j++;
+                }
+            }
+
+            if (j >= text.length) throw new Error(`Unterminated string in expression: "${text}"`);
+            tokens.push({ type: "str", value });
+            i = j + 1;
             continue;
         }
 
@@ -254,13 +267,25 @@ export function evaluate(node, state = {}) {
 const ASSIGN_PATTERN = /^([A-Za-z_][A-Za-z0-9_]*)\s*(\+=|-=|\*=|\/=|=)\s*(.+)$/;
 
 export function parseStatement(line) {
-    const match = line.trim().match(ASSIGN_PATTERN);
+    const trimmed = line.trim();
+    const match = trimmed.match(ASSIGN_PATTERN);
 
-    if (!match)
+    if (match) {
+        const [, name, op, rest] = match;
+        return { type: "assign", name, op, expr: parseExpression(rest) };
+    }
+
+    let expr;
+    try {
+        expr = parseExpression(trimmed);
+    } catch {
+        throw new Error(`Invalid statement: "${line}"`);
+    }
+
+    if (expr.type !== "call")
         throw new Error(`Invalid statement: "${line}"`);
 
-    const [, name, op, rest] = match;
-    return { type: "assign", name, op, expr: parseExpression(rest) };
+    return { type: "call", name: expr.name, args: expr.args };
 }
 
 export function parseStatements(text) {
@@ -270,7 +295,14 @@ export function parseStatements(text) {
         .map(parseStatement);
 }
 
-export function executeStatement(statement, state) {
+export function executeStatement(statement, state, effects = {}) {
+    if (statement.type === "call") {
+        const effect = effects[statement.name];
+        if (!effect) throw new Error(`Unknown action "${statement.name}"`);
+        effect(...statement.args.map(arg => evaluate(arg, state)));
+        return;
+    }
+
     const value = evaluate(statement.expr, state);
     switch (statement.op) {
         case "=": state[statement.name] = value; break;
@@ -281,6 +313,6 @@ export function executeStatement(statement, state) {
     }
 }
 
-export function executeStatements(statements, state) {
-    statements.forEach(statement => executeStatement(statement, state));
+export function executeStatements(statements, state, effects = {}) {
+    statements.forEach(statement => executeStatement(statement, state, effects));
 }

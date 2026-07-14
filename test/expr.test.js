@@ -27,6 +27,13 @@ describe("parseExpression / evaluate - literals and identifiers", () => {
         assert.equal(evalExpr('"hello"'), "hello");
     });
 
+    test("decodes \\n, \\t, \\\", and \\\\ escapes in a string literal", () => {
+        assert.equal(evalExpr('"a\\nb"'), "a\nb");
+        assert.equal(evalExpr('"a\\tb"'), "a\tb");
+        assert.equal(evalExpr('"a\\"b"'), 'a"b');
+        assert.equal(evalExpr('"a\\\\b"'), "a\\b");
+    });
+
     test("evaluates true and false", () => {
         assert.equal(evalExpr("true"), true);
         assert.equal(evalExpr("false"), false);
@@ -204,6 +211,26 @@ describe("statements", () => {
         const state = { rows: 1 };
         executeStatements(parseStatements("rows += 1\nrows += rows"), state);
         assert.equal(state.rows, 4);
+    });
+
+    test("parses a bare call as a call statement", () => {
+        const stmt = parseStatement('create(name, "body")');
+        assert.equal(stmt.type, "call");
+        assert.equal(stmt.name, "create");
+        assert.equal(stmt.args.length, 2);
+    });
+
+    test("executeStatement dispatches a call statement to the matching effect, evaluating its args against state", () => {
+        const state = { name: "note" };
+        const calls = [];
+        executeStatement(parseStatement('create(name, "hello " + name)'), state, {
+            create: (...args) => calls.push(args)
+        });
+        assert.deepEqual(calls, [["note", "hello note"]]);
+    });
+
+    test("executeStatement throws on a call statement with no matching effect", () => {
+        assert.throws(() => executeStatement(parseStatement("create(1)"), {}), /Unknown action "create"/);
     });
 
 });
