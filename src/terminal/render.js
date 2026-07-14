@@ -4,12 +4,13 @@ import { evaluate } from "../expr.js";
 const { GRAY, ACCENT, RESET, BOLD, ITALIC, UNDERLINE, REVERSE } = styles;
 
 // Renders a run of inline nodes to a single ANSI string, evaluating
-// `{expr}`/input/action content against `state`. `focus` (`{ input, action }`,
-// each the name/id currently focused, or undefined) highlights the matching
-// input/action widget in reverse video — the interactive CLI runtime is the
-// only caller that ever passes a non-empty one. Each span carries its own
-// opening code and RESET, so the result stays correct even when later split
-// into independent lines (e.g. by layout.js, which scrolls/clips per line).
+// `{expr}`/input/action content against `state`. `focus` (`{ input, action, link }`,
+// each the name/id/url currently focused, or undefined) highlights the
+// matching input/action/link widget in reverse video — the interactive CLI
+// runtime is the only caller that ever passes a non-empty one. Each span
+// carries its own opening code and RESET, so the result stays correct even
+// when later split into independent lines (e.g. by layout.js, which
+// scrolls/clips per line).
 export function renderInlineAnsi(children, state = {}, focus = {}) {
     return children.map(child => renderInlineNodeAnsi(child, state, focus)).join("");
 }
@@ -29,7 +30,7 @@ function renderInlineNodeAnsi(node, state, focus = {}) {
         case "colorBg":
             return bgColor(node.color) + renderInlineAnsi(node.children, state, focus) + RESET;
         case "link":
-            return (node.external ? GRAY : ACCENT) + UNDERLINE + renderInlineAnsi(node.children, state, focus) + RESET;
+            return (node.external ? GRAY : ACCENT) + UNDERLINE + (focus.link === node.url ? REVERSE : "") + renderInlineAnsi(node.children, state, focus) + RESET;
         case "input":
             return ACCENT + (focus.input === node.name ? REVERSE : "") + "[" + String(state[node.name] ?? "") + "]" + RESET;
         case "action":

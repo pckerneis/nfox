@@ -267,6 +267,12 @@ describe("buildLayout - focusables", () => {
         assert.deepEqual(buildLayout(narrow, 80).focusables, []);
     });
 
+    test("collects a link", () => {
+        const ast = doc([{ type: "paragraph", children: [{ type: "link", url: "/", external: false, children: [text("home")] }] }]);
+        const layout = buildLayout(ast, 80);
+        assert.deepEqual(layout.focusables, [{ type: "link", url: "/", external: false, blockIndex: 0 }]);
+    });
+
     test("collects input/action inside table cells and list items", () => {
         const ast = doc([
             { type: "list", items: [{ children: [{ type: "action", id: "more", label: "add" }] }] },
@@ -283,6 +289,14 @@ describe("buildLayout - focusables", () => {
         const ast = doc([{ type: "paragraph", children: [{ type: "input", name: "n" }] }]);
         const plain = buildLayout(ast, 80, { n: "hi" });
         const focused = buildLayout(ast, 80, { n: "hi" }, { input: "n" });
+        assert.ok(!plain.lines[0].text.includes("\x1b[7m"));
+        assert.ok(focused.lines[0].text.includes("\x1b[7m"));
+    });
+
+    test("highlights the focused link in reverse video", () => {
+        const ast = doc([{ type: "paragraph", children: [{ type: "link", url: "/", external: false, children: [text("home")] }] }]);
+        const plain = buildLayout(ast, 80);
+        const focused = buildLayout(ast, 80, {}, { link: "/" });
         assert.ok(!plain.lines[0].text.includes("\x1b[7m"));
         assert.ok(focused.lines[0].text.includes("\x1b[7m"));
     });

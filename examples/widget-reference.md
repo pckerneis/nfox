@@ -60,7 +60,7 @@ combine them for [fg:bright-yellow][bg:magenta] both at once [/bg][/fg].
 
 ## links
 
-[the vision](/) navigates inside the platform; an external address like
+[Relative links](/) navigates inside the platform; an external address like
 [example.com](https://example.com) opens elsewhere.
 
 ## input

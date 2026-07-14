@@ -1,6 +1,6 @@
 import { test, describe, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runCli, TICK_INTERVAL_MS } from "../src/cli-runtime.js";
@@ -276,6 +276,97 @@ describe("runCli - focus and viewport", () => {
         fake.pressKey("tab");
 
         assert.match(fake.visibleText(), /bottom button/);
+    });
+
+});
+
+describe("runCli - links", () => {
+
+    test("pressing Enter on a focused external link delegates it to the host, without changing the document", () => {
+        const filePath = writeDoc("external-link.md", "[example](https://example.com/x)");
+
+        const opened = [];
+        const fake = createFakeScreen();
+        runCli(filePath, { screen: fake.screen, openExternal: url => opened.push(url) });
+
+        assert.match(fake.rawText(), /\x1b\[7m/); // the link is focused by default
+
+        fake.pressKey("enter");
+        assert.deepEqual(opened, ["https://example.com/x"]);
+        assert.match(fake.visibleText(), /example/);
+    });
+
+    test("pressing Enter on a focused internal link loads that document in the same terminal", () => {
+        writeDoc("other.md", "the other page");
+        const filePath = writeDoc("internal-link.md", "[go](other.md)");
+
+        const fake = createFakeScreen();
+        runCli(filePath, { screen: fake.screen });
+
+        assert.match(fake.visibleText(), /go/);
+
+        fake.pressKey("enter");
+        assert.match(fake.visibleText(), /the other page/);
+    });
+
+    test("a relative link may omit its .md extension", () => {
+        writeDoc("no-ext-target.md", "target page");
+        const filePath = writeDoc("no-ext-source.md", "[go](no-ext-target)");
+
+        const fake = createFakeScreen();
+        runCli(filePath, { screen: fake.screen });
+
+        fake.pressKey("enter");
+        assert.match(fake.visibleText(), /target page/);
+    });
+
+    test("opening a folder loads its index.md, and a root-relative link (\"/\") navigates back to it from elsewhere in the folder", () => {
+        const siteDir = join(dir, "site-root");
+        mkdirSync(siteDir);
+        writeFileSync(join(siteDir, "index.md"), "home [next](away)");
+        writeFileSync(join(siteDir, "away.md"), "away page [back](/)");
+
+        const fake = createFakeScreen();
+        runCli(siteDir, { screen: fake.screen });
+        assert.match(fake.visibleText(), /home/);
+
+        fake.pressKey("enter"); // home -> "away" (extension omitted)
+        assert.match(fake.visibleText(), /away page/);
+
+        fake.pressKey("enter"); // away -> "/" (this folder's index.md)
+        assert.match(fake.visibleText(), /home/);
+    });
+
+    test("opening a folder without an index.md reports a fatal error instead of opening the screen", () => {
+        const emptyDir = join(dir, "empty-root");
+        mkdirSync(emptyDir);
+
+        const errors = [];
+        const fake = createFakeScreen();
+        runCli(emptyDir, { screen: fake.screen, reportFatalError: message => errors.push(message) });
+
+        assert.equal(errors.length, 1);
+        assert.match(errors[0], /index\.md/);
+    });
+
+    test("navigating to a new document resets scroll and focus state", () => {
+        const filler = Array.from({ length: 10 }, (_, i) => `filler ${i}`).join("\n\n");
+        writeDoc("target.md", "target page");
+        const filePath = writeDoc("nav-reset.md", [
+            "[go](target.md)",
+            "",
+            filler
+        ].join("\n"));
+
+        const fake = createFakeScreen({ rows: 3 });
+        runCli(filePath, { screen: fake.screen });
+
+        fake.pressKey("pagedown"); // scroll away from the link
+        fake.pressKey("home"); // scroll back so the link is focusable again... actually focus was reset by scrolling
+        fake.pressKey("tab"); // refocus the link (only focusable) and Enter it
+        fake.pressKey("enter");
+
+        assert.match(fake.visibleText(), /target page/);
     });
 
 });

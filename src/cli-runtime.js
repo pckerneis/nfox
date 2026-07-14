@@ -1,9 +1,10 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, existsSync, statSync } from "node:fs";
+import { dirname, extname, join, resolve as resolvePath } from "node:path";
 import { parseDocument } from "./parse.js";
 import { styles, visibleLength, clip } from "./ansi.js";
 import { renderAsAnsi } from "./terminal/render.js";
 import { buildLayout } from "./terminal/layout.js";
-import { createScreen } from "./terminal/screen.js";
+import { createScreen, openExternalLink } from "./terminal/screen.js";
 import { executeStatements } from "./expr.js";
 import {
     clampScroll,
@@ -47,17 +48,53 @@ function buildInitialState(ast) {
     return { ...structuredClone(ast.model), frame: 0, time: 0 };
 }
 
+function defaultReportFatalError(message) {
+    console.error(message);
+    process.exit(1);
+}
+
+// A relative link may omit the extension ("widget-reference" for
+// "widget-reference.md") — only fill one in when the target genuinely has
+// none, so a link to a file that legitimately has a dot in its name
+// (unusual, but not this function's call) is left alone.
+function withDefaultExtension(path) {
+    return extname(path) ? path : path + ".md";
+}
+
 // Wires the pure pieces (layout, viewport math) to a real terminal: owns
 // scroll/focus/app state, the tick/key/resize event loop, and drawing a
 // frame. `screen` is injectable so this can be driven by a fake in tests
 // without a real TTY.
-export function runCli(filePath, { screen = createScreen() } = {}) {
-    const source = readFileSync(filePath, "utf8");
-    const ast = parseDocument(source);
-    const handlers = collectHandlers(ast.children);
-    const state = buildInitialState(ast);
+export function runCli(filePath, { screen = createScreen(), openExternal = openExternalLink, reportFatalError = defaultReportFatalError } = {}) {
+    // `filePath` may name either a document directly, or a folder whose
+    // "index.md" is opened instead — either way, its directory becomes the
+    // root that anchors every root-relative ("/…") link for the rest of the
+    // session, regardless of which document is currently on screen.
+    const resolvedInput = resolvePath(filePath);
+    const isFolder = existsSync(resolvedInput) && statSync(resolvedInput).isDirectory();
+    const rootDir = isFolder ? resolvedInput : dirname(resolvedInput);
+    const indexPath = join(rootDir, "index.md");
 
-    executeStatements(handlers.open.flat(), state);
+    if (isFolder && !existsSync(indexPath)) {
+        reportFatalError(`No index.md found in ${rootDir}`);
+        return;
+    }
+
+    const entryPath = isFolder ? indexPath : resolvedInput;
+    let currentDir = rootDir;
+
+    let ast, handlers, state;
+
+    function loadDocument(path) {
+        const source = readFileSync(path, "utf8");
+        ast = parseDocument(source);
+        handlers = collectHandlers(ast.children);
+        state = buildInitialState(ast);
+        executeStatements(handlers.open.flat(), state);
+        currentDir = dirname(path);
+    }
+
+    loadDocument(entryPath);
 
     if (!screen.isInteractive()) {
         // No TTY to interact with (piped output, CI, etc.) — fall back to
@@ -78,6 +115,53 @@ export function runCli(filePath, { screen = createScreen() } = {}) {
         stateVersion++;
     }
 
+    function startTicking() {
+        if (handlers.tick.length > 0) {
+            tickTimer = setInterval(() => {
+                state.frame += 1;
+                state.time += TICK_INTERVAL_MS;
+                handlers.tick.forEach(statements => executeStatements(statements, state));
+                bumpState();
+                render();
+            }, TICK_INTERVAL_MS);
+        }
+    }
+
+    // Following an internal link swaps the whole document out from under a
+    // still-running session: reset every piece of view state that was
+    // derived from the *previous* document (layout/scroll/focus/tick timer)
+    // so nothing from it leaks into the new one.
+    function navigateTo(path) {
+        if (tickTimer) {
+            clearInterval(tickTimer);
+            tickTimer = null;
+        }
+
+        loadDocument(path);
+
+        layout = null;
+        scrollY = 0;
+        stateVersion = 0;
+        focusPos = 0;
+        Object.keys(scrollX).forEach(key => delete scrollX[key]);
+
+        startTicking();
+    }
+
+    // Root-relative ("/…") resolves against the root folder, with bare "/"
+    // meaning its "index.md"; anything else resolves relative to whichever
+    // document is currently displayed, extension-optional either way.
+    function resolveInternalLink(url) {
+        if (url === "/") return indexPath;
+        const target = url.startsWith("/") ? join(rootDir, url.slice(1)) : resolvePath(currentDir, url);
+        return withDefaultExtension(target);
+    }
+
+    function followLink(entry) {
+        if (entry.external) openExternal(entry.url);
+        else navigateTo(resolveInternalLink(entry.url));
+    }
+
     function availableWidth(columns) {
         return Math.max(1, columns - 1); // 1 column reserved for the vertical scrollbar gutter
     }
@@ -91,6 +175,7 @@ export function runCli(filePath, { screen = createScreen() } = {}) {
         const entry = entryAt(focusables);
         if (entry?.type === "input") return { input: entry.name };
         if (entry?.type === "action") return { action: entry.id };
+        if (entry?.type === "link") return { link: entry.url };
         return {};
     }
 
@@ -287,6 +372,11 @@ export function runCli(filePath, { screen = createScreen() } = {}) {
             return true;
         }
 
+        if (entry?.type === "link" && key === "enter") {
+            followLink(entry);
+            return true;
+        }
+
         if (handlers.keys.has(key)) {
             executeStatements(handlers.keys.get(key), state);
             bumpState();
@@ -334,15 +424,7 @@ export function runCli(filePath, { screen = createScreen() } = {}) {
     process.on("SIGINT", shutdown);
     process.on("SIGTERM", shutdown);
 
-    if (handlers.tick.length > 0) {
-        tickTimer = setInterval(() => {
-            state.frame += 1;
-            state.time += TICK_INTERVAL_MS;
-            handlers.tick.forEach(statements => executeStatements(statements, state));
-            bumpState();
-            render();
-        }, TICK_INTERVAL_MS);
-    }
+    startTicking();
 
     screen.open();
     render();

@@ -3,6 +3,8 @@
 // the host-side glue that owns raw mode, the alternate screen buffer, key
 // decoding, and resize notifications.
 
+import { spawn } from "node:child_process";
+
 const ALT_SCREEN_ON = "\x1b[?1049h";
 const ALT_SCREEN_OFF = "\x1b[?1049l";
 const CURSOR_HIDE = "\x1b[?25l";
@@ -104,4 +106,13 @@ export function createScreen({ input = process.stdin, output = process.stdout } 
     }
 
     return { open, close, draw, size, isInteractive, onKey, onResize };
+}
+
+// Hands an external link off to whatever the OS considers "the host" for a
+// URL (default browser, mail client, etc.) — the platform's own opener, run
+// detached so it outlives this process and never touches the alt-screen.
+export function openExternalLink(url) {
+    const command = process.platform === "darwin" ? "open" : process.platform === "win32" ? "cmd" : "xdg-open";
+    const args = process.platform === "win32" ? ["/c", "start", "", url] : [url];
+    spawn(command, args, { stdio: "ignore", detached: true }).unref();
 }

@@ -29,12 +29,13 @@ const { GRAY, ACCENT, RESET, BOLD, ITALIC } = styles;
 // `focusables` is a second flat, document-order list of every element the
 // CLI runtime's Tab key should be able to reach: scrollable code blocks
 // (`{ type: "scroll", blockIndex }`, referencing the `blocks` entry above),
-// `[input:name]` fields (`{ type: "input", name }`), and `[action:id|label]`
-// buttons (`{ type: "action", id, label }`). `state`/`focus` (the live app
-// state and `{ input, action }` naming whichever one is currently focused)
+// `[input:name]` fields (`{ type: "input", name }`), `[action:id|label]`
+// buttons (`{ type: "action", id, label }`), and `[label](url)` links
+// (`{ type: "link", url, external }`). `state`/`focus` (the live app state
+// and `{ input, action, link }` naming whichever one is currently focused)
 // flow into every inline render so `{expr}`/conditionals show live values and
-// the focused input/action is highlighted in place — nothing about *finding*
-// them needs a second pass over the tree.
+// the focused input/action/link is highlighted in place — nothing about
+// *finding* them needs a second pass over the tree.
 
 function collectFocusables(children, focusables, blockIndex) {
     for (const child of children) {
@@ -42,6 +43,8 @@ function collectFocusables(children, focusables, blockIndex) {
             focusables.push({ type: "input", name: child.name, blockIndex });
         else if (child.type === "action")
             focusables.push({ type: "action", id: child.id, label: child.label, blockIndex });
+        else if (child.type === "link")
+            focusables.push({ type: "link", url: child.url, external: child.external, blockIndex });
         else if (child.children)
             collectFocusables(child.children, focusables, blockIndex);
     }
