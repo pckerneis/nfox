@@ -98,12 +98,14 @@ const QuoteParser = {
     },
 
     parse(cursor) {
-        const line = cursor.next();
-        const content = line.slice(2).trim();
+        const lines = [];
+
+        while (!cursor.eof() && cursor.peek().startsWith("> "))
+            lines.push(cursor.next().slice(2).trim());
 
         return {
             type: "quote",
-            children: parseInline(content)
+            children: parseInline(lines.join(" "))
         };
     }
 

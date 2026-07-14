@@ -66,6 +66,13 @@ describe("parseDocument - block parsing", () => {
         });
     });
 
+    test("joins consecutive quote lines with a space into a single block", () => {
+        const ast = parseDocument("> Line one\n> Line two");
+        assert.equal(ast.children.length, 1);
+        assert.equal(ast.children[0].type, "quote");
+        assert.equal(ast.children[0].children[0].text, "Line one Line two");
+    });
+
     test("trims whitespace after the quote marker", () => {
         const ast = parseDocument(">    Padded   ");
         assert.equal(ast.children[0].children[0].text, "Padded");
