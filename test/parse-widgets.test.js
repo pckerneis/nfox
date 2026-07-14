@@ -1,0 +1,296 @@
+import { test, describe } from "node:test";
+import assert from "node:assert/strict";
+import { parseDocument } from "../src/parse.js";
+
+describe("parseDocument - frontmatter", () => {
+
+    test("attaches an empty model when there is no frontmatter", () => {
+        const ast = parseDocument("# Hello");
+        assert.deepEqual(ast.model, {});
+        assert.equal(ast.title, undefined);
+    });
+
+    test("attaches title and model from a frontmatter block", () => {
+        const ast = parseDocument([
+            "---",
+            "title: demo",
+            "model:",
+            "  count: 1",
+            "---",
+            "# Hello"
+        ].join("\n"));
+
+        assert.equal(ast.title, "demo");
+        assert.deepEqual(ast.model, { count: 1 });
+        assert.equal(ast.children.length, 1);
+        assert.equal(ast.children[0].type, "heading");
+    });
+
+});
+
+describe("parseDocument - lists", () => {
+
+    test("parses a simple list", () => {
+        const ast = parseDocument("- one\n- two\n- three");
+        assert.deepEqual(ast.children[0], {
+            type: "list",
+            items: [
+                { children: [{ type: "text", text: "one" }] },
+                { children: [{ type: "text", text: "two" }] },
+                { children: [{ type: "text", text: "three" }] }
+            ]
+        });
+    });
+
+    test("supports * as a list marker", () => {
+        const ast = parseDocument("* one\n* two");
+        assert.equal(ast.children[0].items.length, 2);
+    });
+
+    test("joins a hanging-indent continuation line into the same item", () => {
+        const ast = parseDocument("- a long item that\n  wraps onto a second line");
+        assert.equal(ast.children[0].items.length, 1);
+        assert.equal(ast.children[0].items[0].children[0].text, "a long item that wraps onto a second line");
+    });
+
+    test("parses inline formatting within a list item", () => {
+        const ast = parseDocument("- **bold** item");
+        assert.deepEqual(ast.children[0].items[0].children[0], {
+            type: "strong",
+            children: [{ type: "text", text: "bold" }]
+        });
+    });
+
+    test("a list stops at a following heading", () => {
+        const ast = parseDocument("- item\n\n## next");
+        assert.equal(ast.children.length, 2);
+        assert.equal(ast.children[0].type, "list");
+        assert.equal(ast.children[1].type, "heading");
+    });
+
+});
+
+describe("parseDocument - tables", () => {
+
+    test("parses a header, alignment row, and body rows", () => {
+        const ast = parseDocument(
+            "| Name | Value |\n| --- | ---: |\n| rows | 2 |\n| presses | 0 |"
+        );
+        const table = ast.children[0];
+        assert.equal(table.type, "table");
+        assert.deepEqual(table.align, [null, "right"]);
+        assert.equal(table.header[0].children[0].text, "Name");
+        assert.equal(table.header[1].children[0].text, "Value");
+        assert.equal(table.rows.length, 2);
+        assert.equal(table.rows[0][0].children[0].text, "rows");
+        assert.equal(table.rows[1][1].children[0].text, "0");
+    });
+
+    test("reads left/center/right alignment markers", () => {
+        const ast = parseDocument("| A | B | C |\n| :-- | :-: | --: |\n| 1 | 2 | 3 |");
+        assert.deepEqual(ast.children[0].align, ["left", "center", "right"]);
+    });
+
+    test("parses an expression inside a table cell", () => {
+        const ast = parseDocument("| Metric | Value |\n| --- | --- |\n| rows | {rows * 2} |");
+        const cell = ast.children[0].rows[0][1].children[0];
+        assert.equal(cell.type, "expr");
+        assert.equal(cell.source, "rows * 2");
+    });
+
+    test("a lone pipe line with no valid separator row falls back to a paragraph", () => {
+        const ast = parseDocument("| not a table");
+        assert.equal(ast.children[0].type, "paragraph");
+        assert.equal(ast.children[0].children[0].text, "| not a table");
+    });
+
+});
+
+describe("parseDocument - colour tags", () => {
+
+    test("parses [fg:color]...[/fg]", () => {
+        const ast = parseDocument("[fg:green]hello[/fg]");
+        assert.deepEqual(ast.children[0].children[0], {
+            type: "colorFg",
+            color: "green",
+            children: [{ type: "text", text: "hello" }]
+        });
+    });
+
+    test("parses [bg:color]...[/bg]", () => {
+        const ast = parseDocument("[bg:blue]hello[/bg]");
+        assert.deepEqual(ast.children[0].children[0], {
+            type: "colorBg",
+            color: "blue",
+            children: [{ type: "text", text: "hello" }]
+        });
+    });
+
+    test("fg and bg tags compose when nested", () => {
+        const ast = parseDocument("[fg:bright-yellow][bg:magenta]both[/bg][/fg]");
+        assert.deepEqual(ast.children[0].children[0], {
+            type: "colorFg",
+            color: "bright-yellow",
+            children: [{
+                type: "colorBg",
+                color: "magenta",
+                children: [{ type: "text", text: "both" }]
+            }]
+        });
+    });
+
+    test("throws on an unterminated colour tag", () => {
+        assert.throws(() => parseDocument("[fg:red]no closing"), /Missing closing \[\/fg\]/);
+    });
+
+});
+
+describe("parseDocument - links", () => {
+
+    test("parses an internal link", () => {
+        const ast = parseDocument("[home](/)");
+        assert.deepEqual(ast.children[0].children[0], {
+            type: "link",
+            url: "/",
+            external: false,
+            children: [{ type: "text", text: "home" }]
+        });
+    });
+
+    test("parses an external link", () => {
+        const ast = parseDocument("[site](https://example.com)");
+        const link = ast.children[0].children[0];
+        assert.equal(link.external, true);
+        assert.equal(link.url, "https://example.com");
+    });
+
+    test("a bracketed word with no following (url) is left as plain text", () => {
+        const ast = parseDocument("see [source] for details");
+        assert.deepEqual(ast.children[0].children, [
+            { type: "text", text: "see [source] for details" }
+        ]);
+    });
+
+});
+
+describe("parseDocument - input and action widgets", () => {
+
+    test("parses [input:name]", () => {
+        const ast = parseDocument("[input:username]");
+        assert.deepEqual(ast.children[0].children[0], { type: "input", name: "username" });
+    });
+
+    test("parses [action:id|label]", () => {
+        const ast = parseDocument("[action:demo|press me]");
+        assert.deepEqual(ast.children[0].children[0], { type: "action", id: "demo", label: "press me" });
+    });
+
+    test("throws when an action tag has no |label", () => {
+        assert.throws(() => parseDocument("[action:demo]"), /Missing "\|label"/);
+    });
+
+});
+
+describe("parseDocument - expressions", () => {
+
+    test("parses a {expr} into an expr node with its AST", () => {
+        const ast = parseDocument("{2 + 2}");
+        const node = ast.children[0].children[0];
+        assert.equal(node.type, "expr");
+        assert.equal(node.source, "2 + 2");
+        assert.deepEqual(node.node, { type: "binary", op: "+", left: { type: "num", value: 2 }, right: { type: "num", value: 2 } });
+    });
+
+    test("throws with a line reference on an invalid expression", () => {
+        assert.throws(() => parseDocument("{1 +}"), /line 1/);
+    });
+
+});
+
+describe("parseDocument - conditionals", () => {
+
+    test("parses an @if/@end with no @else", () => {
+        const ast = parseDocument("@if rows > 0\nshown\n@end");
+        const cond = ast.children[0];
+        assert.equal(cond.type, "conditional");
+        assert.equal(cond.test.type, "binary");
+        assert.equal(cond.consequent[0].type, "paragraph");
+        assert.equal(cond.alternate, null);
+    });
+
+    test("parses an @if/@else/@end", () => {
+        const ast = parseDocument("@if presses > 0\nyes branch\n@else\nno branch\n@end");
+        const cond = ast.children[0];
+        assert.equal(cond.consequent[0].children[0].text, "yes branch");
+        assert.equal(cond.alternate[0].children[0].text, "no branch");
+    });
+
+    test("a nested @if's @else/@end does not terminate the outer block early", () => {
+        const ast = parseDocument(
+            "@if a\n@if b\ninner yes\n@else\ninner no\n@end\nouter tail\n@end"
+        );
+        const outer = ast.children[0];
+        assert.equal(outer.alternate, null);
+        assert.equal(outer.consequent.length, 2);
+        assert.equal(outer.consequent[0].type, "conditional");
+        assert.equal(outer.consequent[1].children[0].text, "outer tail");
+    });
+
+    test("throws on an unterminated conditional", () => {
+        assert.throws(() => parseDocument("@if a\nno end"), /Unterminated block/);
+    });
+
+});
+
+describe("parseDocument - handlers", () => {
+
+    test("parses an @on action:id handler with its statements", () => {
+        const ast = parseDocument("@on action:demo\npresses += 1\n@end");
+        assert.deepEqual(ast.children[0], {
+            type: "handler",
+            event: "action:demo",
+            statements: [{ type: "assign", name: "presses", op: "+=", expr: { type: "num", value: 1 } }]
+        });
+    });
+
+    test("parses an empty @on tick handler", () => {
+        const ast = parseDocument("@on tick\n@end");
+        assert.deepEqual(ast.children[0], { type: "handler", event: "tick", statements: [] });
+    });
+
+    test("parses an @on key:<key> handler", () => {
+        const ast = parseDocument("@on key:enter\nrows += 1\n@end");
+        assert.equal(ast.children[0].event, "key:enter");
+    });
+
+    test("a handler contributes no visible block of its own besides itself", () => {
+        const ast = parseDocument("paragraph text\n\n@on action:demo\npresses += 1\n@end");
+        assert.deepEqual(ast.children.map(c => c.type), ["paragraph", "handler"]);
+    });
+
+});
+
+describe("parseDocument - canvas", () => {
+
+    test("parses a @canvas WxH block with char/fg/bg expressions", () => {
+        const ast = parseDocument(
+            "@canvas 20x4\nchar: (x + y) % 4 == 0 ? \"#\" : \".\"\nfg: floor(x / 4 + frame / 10)\n@end"
+        );
+        const canvas = ast.children[0];
+        assert.equal(canvas.type, "canvas");
+        assert.equal(canvas.width, 20);
+        assert.equal(canvas.height, 4);
+        assert.equal(canvas.char.type, "ternary");
+        assert.equal(canvas.fg.type, "call");
+        assert.equal(canvas.bg, null);
+    });
+
+    test("throws when @canvas is missing a char: line", () => {
+        assert.throws(() => parseDocument("@canvas 4x4\nfg: 1\n@end"), /missing a "char:" line/);
+    });
+
+    test("throws on an unrecognized line inside @canvas", () => {
+        assert.throws(() => parseDocument("@canvas 4x4\nchar: \".\"\nbogus: 1\n@end"), /Unexpected line in @canvas/);
+    });
+
+});

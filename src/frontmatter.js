@@ -67,8 +67,11 @@ export function parseFrontmatter(text) {
 
     const end = lines.findIndex((line, i) => i > 0 && line.trim() === FENCE);
 
+    // No closing fence: this isn't a frontmatter block after all, just a
+    // document that happens to start with an `hr` — fall back to treating
+    // the whole thing as body rather than raising a false-positive error.
     if (end === -1)
-        throw new Error("Unterminated frontmatter block: missing closing \"---\"");
+        return { frontmatter: { model: {} }, body: text };
 
     const parsed = parseYamlish(lines.slice(1, end));
     const frontmatter = { model: parsed.model ?? {} };

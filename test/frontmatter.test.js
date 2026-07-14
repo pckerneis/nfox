@@ -65,11 +65,10 @@ describe("parseFrontmatter", () => {
         assert.deepEqual(frontmatter.model, {});
     });
 
-    test("throws when the frontmatter block is unterminated", () => {
-        assert.throws(
-            () => parseFrontmatter("---\ntitle: oops\n"),
-            /Unterminated frontmatter block/
-        );
+    test("falls back to no frontmatter when the opening \"---\" has no closing fence (e.g. a leading hr)", () => {
+        const { frontmatter, body } = parseFrontmatter("---\ntitle: oops\n");
+        assert.deepEqual(frontmatter, { model: {} });
+        assert.equal(body, "---\ntitle: oops\n");
     });
 
     test("throws on a malformed frontmatter line", () => {

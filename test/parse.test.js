@@ -6,7 +6,7 @@ describe("parseDocument - block parsing", () => {
 
     test("parses an empty document", () => {
         const ast = parseDocument("");
-        assert.deepEqual(ast, { type: "document", children: [] });
+        assert.deepEqual(ast, { type: "document", model: {}, children: [] });
     });
 
     test("skips blank lines between blocks", () => {

@@ -1,3 +1,6 @@
+import { parseFrontmatter } from "./frontmatter.js";
+import { parseExpression, parseStatements } from "./expr.js";
+
 class Cursor {
     constructor(text) {
         this.lines = text.replace(/\r/g, "").split("\n");
@@ -117,6 +120,255 @@ const QuoteParser = {
 
 };
 
+const LIST_ITEM_PATTERN = /^(-|\*) /;
+
+const ListParser = {
+
+    name: "list",
+
+    match(cursor) {
+        return LIST_ITEM_PATTERN.test(cursor.peek());
+    },
+
+    parse(cursor) {
+
+        const items = [];
+
+        while (!cursor.eof() && LIST_ITEM_PATTERN.test(cursor.peek())) {
+
+            const itemStartLine = cursor.line;
+            const marker = cursor.peek().match(LIST_ITEM_PATTERN)[0];
+            const lines = [cursor.next().slice(marker.length)];
+
+            while (!cursor.eof() && cursor.peek().startsWith("  ") && !LIST_ITEM_PATTERN.test(cursor.peek().slice(2)))
+                lines.push(cursor.next().slice(2));
+
+            items.push({
+                children: parseInline(lines.join(" "), buildLineMap(lines, itemStartLine))
+            });
+        }
+
+        return {
+            type: "list",
+            items
+        };
+    }
+
+};
+
+function splitTableRow(line) {
+    const trimmed = line.trim().replace(/^\|/, "").replace(/\|$/, "");
+    return trimmed.split("|").map(cell => cell.trim());
+}
+
+function isTableSeparatorRow(line) {
+    return line.trim().startsWith("|") && splitTableRow(line).every(cell => /^:?-+:?$/.test(cell));
+}
+
+function tableCellAlign(cell) {
+    const left = cell.startsWith(":");
+    const right = cell.endsWith(":");
+    return left && right ? "center" : right ? "right" : left ? "left" : null;
+}
+
+function parseTableCell(text, lineNo) {
+    return { children: parseInline(text, new Array(text.length).fill(lineNo)) };
+}
+
+const TableParser = {
+
+    name: "table",
+
+    match(cursor) {
+        const line = cursor.peek();
+        const nextLine = cursor.lines[cursor.line + 1];
+        return line.trim().startsWith("|") && nextLine !== undefined && isTableSeparatorRow(nextLine);
+    },
+
+    parse(cursor) {
+
+        const headerLineNo = cursor.line;
+        const header = splitTableRow(cursor.next()).map(cell => parseTableCell(cell, headerLineNo));
+        const align = splitTableRow(cursor.next()).map(tableCellAlign);
+
+        const rows = [];
+        while (!cursor.eof() && cursor.peek().trim().startsWith("|")) {
+            const rowLineNo = cursor.line;
+            rows.push(splitTableRow(cursor.next()).map(cell => parseTableCell(cell, rowLineNo)));
+        }
+
+        return { type: "table", align, header, rows };
+    }
+
+};
+
+// Shared line-collector for the `@if`/`@on`/`@canvas` directive blocks: reads
+// raw (unparsed) lines up to the matching `@end`, tracking nesting depth so
+// an inner directive's own `@else`/`@end` doesn't get mistaken for this
+// block's terminator. `withElse` additionally splits on a same-depth `@else`.
+const OPENING_DIRECTIVE_PATTERN = /^@(if|on|canvas)\b/;
+
+function readDirectiveBody(cursor, { withElse = false } = {}) {
+
+    let depth = 0;
+    const consequent = [];
+    let alternate = null;
+    let current = consequent;
+
+    while (!cursor.eof()) {
+
+        const trimmed = cursor.peek().trim();
+
+        if (depth === 0 && trimmed === "@end") {
+            cursor.next();
+            return { consequent, alternate };
+        }
+
+        if (depth === 0 && withElse && trimmed === "@else") {
+            cursor.next();
+            current = alternate = [];
+            continue;
+        }
+
+        if (OPENING_DIRECTIVE_PATTERN.test(trimmed)) {
+            depth++;
+            current.push(cursor.next());
+            continue;
+        }
+
+        if (trimmed === "@end") {
+            depth--;
+            current.push(cursor.next());
+            continue;
+        }
+
+        current.push(cursor.next());
+    }
+
+    throw new Error(`Unterminated block: missing "@end"`);
+}
+
+function parseDirectiveExpression(text, lineNo) {
+    try {
+        return parseExpression(text);
+    } catch (err) {
+        throw new Error(`${err.message} (line ${lineNo + 1})`);
+    }
+}
+
+const ConditionalParser = {
+
+    name: "conditional",
+
+    match(cursor) {
+        return cursor.peek().trim().startsWith("@if ");
+    },
+
+    parse(cursor) {
+
+        const lineNo = cursor.line;
+        const exprText = cursor.next().trim().slice("@if ".length).trim();
+        const test = parseDirectiveExpression(exprText, lineNo);
+        const { consequent, alternate } = readDirectiveBody(cursor, { withElse: true });
+
+        return {
+            type: "conditional",
+            test,
+            consequent: parseBlocks(new Cursor(consequent.join("\n"))),
+            alternate: alternate ? parseBlocks(new Cursor(alternate.join("\n"))) : null
+        };
+    }
+
+};
+
+const HandlerParser = {
+
+    name: "handler",
+
+    match(cursor) {
+        return cursor.peek().trim().startsWith("@on ");
+    },
+
+    parse(cursor) {
+
+        const lineNo = cursor.line;
+        const event = cursor.next().trim().slice("@on ".length).trim();
+        const { consequent } = readDirectiveBody(cursor);
+
+        try {
+            return { type: "handler", event, statements: parseStatements(consequent.join("\n")) };
+        } catch (err) {
+            throw new Error(`${err.message} (line ${lineNo + 1})`);
+        }
+    }
+
+};
+
+const CANVAS_PATTERN = /^@canvas\s+(\d+)x(\d+)\s*$/;
+const CANVAS_PROPERTY_PATTERN = /^(char|fg|bg):\s*(.+)$/;
+
+const CanvasParser = {
+
+    name: "canvas",
+
+    match(cursor) {
+        return CANVAS_PATTERN.test(cursor.peek().trim());
+    },
+
+    parse(cursor) {
+
+        const lineNo = cursor.line;
+        const [, width, height] = cursor.next().trim().match(CANVAS_PATTERN);
+        const { consequent } = readDirectiveBody(cursor);
+
+        const exprs = { char: null, fg: null, bg: null };
+
+        for (const raw of consequent) {
+            if (raw.trim() === "")
+                continue;
+
+            const propMatch = raw.trim().match(CANVAS_PROPERTY_PATTERN);
+
+            if (!propMatch)
+                throw new Error(`Unexpected line in @canvas block: "${raw}" (line ${lineNo + 1})`);
+
+            const [, prop, exprText] = propMatch;
+            exprs[prop] = parseDirectiveExpression(exprText, lineNo);
+        }
+
+        if (!exprs.char)
+            throw new Error(`@canvas block is missing a "char:" line (line ${lineNo + 1})`);
+
+        return {
+            type: "canvas",
+            width: Number(width),
+            height: Number(height),
+            char: exprs.char,
+            fg: exprs.fg,
+            bg: exprs.bg
+        };
+    }
+
+};
+
+// Every block parser except the paragraph catch-all — reused by
+// ParagraphParser to know when to stop (mirrors how TextParser stops at any
+// `specialInlineParsers` match) so a line that merely *looks* like the start
+// of one of these (e.g. a stray "|" with no valid table beneath it) falls
+// through to plain paragraph text instead of being swallowed into an empty,
+// non-advancing paragraph.
+const specialBlockParsers = [
+    HeadingParser,
+    HrParser,
+    CodeBlockParser,
+    QuoteParser,
+    ListParser,
+    TableParser,
+    ConditionalParser,
+    HandlerParser,
+    CanvasParser
+];
+
 const ParagraphParser = {
 
     name: "paragraph",
@@ -134,13 +386,7 @@ const ParagraphParser = {
 
             const line = cursor.peek();
 
-            if (
-                line.trim() === "" ||
-                HEADING_PATTERN.test(line) ||
-                line.startsWith("```") ||
-                line.trim() === "---" ||
-                line.startsWith(">")
-            )
+            if (line.trim() === "" || specialBlockParsers.some(p => p.match(cursor)))
                 break;
 
             lines.push(cursor.next());
@@ -276,6 +522,220 @@ const InlineCodeParser = {
 
 };
 
+// Finds the `[/tag]` that matches the `[tag:...]` this cursor just consumed,
+// treating a further nested `[tag:...]` (same tag) as opening another level
+// — same idea as balanced-bracket matching, scoped to just this tag name so
+// an unrelated tag (e.g. a [bg] fully inside an [fg]) doesn't affect depth.
+function findMatchingCloseTag(text, start, tagName) {
+    const openMarker = `[${tagName}:`;
+    const closeMarker = `[/${tagName}]`;
+    let depth = 1;
+    let i = start;
+
+    while (i < text.length) {
+        const nextOpen = text.indexOf(openMarker, i);
+        const nextClose = text.indexOf(closeMarker, i);
+
+        if (nextClose === -1)
+            return -1;
+
+        if (nextOpen !== -1 && nextOpen < nextClose) {
+            depth++;
+            i = nextOpen + openMarker.length;
+        } else {
+            depth--;
+            if (depth === 0)
+                return nextClose;
+            i = nextClose + closeMarker.length;
+        }
+    }
+
+    return -1;
+}
+
+function makeColorTagParser(tagName, type) {
+    const openMarker = `[${tagName}:`;
+    const closeMarker = `[/${tagName}]`;
+
+    return {
+
+        name: type,
+
+        match(cursor) {
+            return cursor.startsWith(openMarker);
+        },
+
+        parse(cursor) {
+
+            const tagStart = cursor.pos;
+            const nameStart = cursor.pos + openMarker.length;
+            const nameEnd = cursor.text.indexOf("]", nameStart);
+
+            if (nameEnd === -1)
+                throw new Error(`Missing closing "]" for ${openMarker}...] at line ${cursor.lineAt(tagStart) + 1}, position ${tagStart}`);
+
+            const color = cursor.text.slice(nameStart, nameEnd);
+            const contentStart = nameEnd + 1;
+            const closeStart = findMatchingCloseTag(cursor.text, contentStart, tagName);
+
+            if (closeStart === -1)
+                throw new Error(`Missing closing ${closeMarker} at line ${cursor.lineAt(tagStart) + 1}, position ${tagStart}`);
+
+            const content = cursor.text.slice(contentStart, closeStart);
+            const contentLineMap = cursor.lineMap.slice(contentStart, closeStart);
+
+            cursor.pos = closeStart + closeMarker.length;
+
+            return {
+                type,
+                color,
+                children: parseInline(content, contentLineMap)
+            };
+        }
+
+    };
+}
+
+const ColorFgParser = makeColorTagParser("fg", "colorFg");
+const ColorBgParser = makeColorTagParser("bg", "colorBg");
+
+const INPUT_MARKER = "[input:";
+
+const InputParser = {
+
+    name: "input",
+
+    match(cursor) {
+        return cursor.startsWith(INPUT_MARKER);
+    },
+
+    parse(cursor) {
+
+        const tagStart = cursor.pos;
+        const nameStart = cursor.pos + INPUT_MARKER.length;
+        const nameEnd = cursor.text.indexOf("]", nameStart);
+
+        if (nameEnd === -1)
+            throw new Error(`Missing closing "]" for ${INPUT_MARKER}...] at line ${cursor.lineAt(tagStart) + 1}, position ${tagStart}`);
+
+        cursor.pos = nameEnd + 1;
+
+        return {
+            type: "input",
+            name: cursor.text.slice(nameStart, nameEnd)
+        };
+    }
+
+};
+
+const ACTION_MARKER = "[action:";
+
+const ActionParser = {
+
+    name: "action",
+
+    match(cursor) {
+        return cursor.startsWith(ACTION_MARKER);
+    },
+
+    parse(cursor) {
+
+        const tagStart = cursor.pos;
+        const bodyStart = cursor.pos + ACTION_MARKER.length;
+        const bodyEnd = cursor.text.indexOf("]", bodyStart);
+
+        if (bodyEnd === -1)
+            throw new Error(`Missing closing "]" for ${ACTION_MARKER}...] at line ${cursor.lineAt(tagStart) + 1}, position ${tagStart}`);
+
+        const body = cursor.text.slice(bodyStart, bodyEnd);
+        const separator = body.indexOf("|");
+
+        if (separator === -1)
+            throw new Error(`Missing "|label" in ${ACTION_MARKER}${body}] at line ${cursor.lineAt(tagStart) + 1}, position ${tagStart}`);
+
+        cursor.pos = bodyEnd + 1;
+
+        return {
+            type: "action",
+            id: body.slice(0, separator),
+            label: body.slice(separator + 1)
+        };
+    }
+
+};
+
+const LINK_PATTERN = /^\[([^\]]*)\]\(([^)]*)\)/;
+const URL_SCHEME_PATTERN = /^[a-z][a-z0-9+.-]*:\/\//i;
+
+const LinkParser = {
+
+    name: "link",
+
+    match(cursor) {
+        return LINK_PATTERN.test(cursor.text.slice(cursor.pos));
+    },
+
+    parse(cursor) {
+
+        const [full, label, url] = cursor.text.slice(cursor.pos).match(LINK_PATTERN);
+        const labelStart = cursor.pos + 1;
+        const labelEnd = labelStart + label.length;
+        const contentLineMap = cursor.lineMap.slice(labelStart, labelEnd);
+
+        cursor.pos += full.length;
+
+        return {
+            type: "link",
+            url,
+            external: URL_SCHEME_PATTERN.test(url),
+            children: parseInline(label, contentLineMap)
+        };
+    }
+
+};
+
+const ExpressionParser = {
+
+    name: "expr",
+
+    match(cursor) {
+        return cursor.peek() === "{";
+    },
+
+    parse(cursor) {
+
+        const exprStart = cursor.pos;
+        const end = cursor.text.indexOf("}", cursor.pos + 1);
+
+        if (end === -1)
+            throw new Error(`Missing closing "}" at line ${cursor.lineAt(exprStart) + 1}, position ${exprStart}`);
+
+        const source = cursor.text.slice(cursor.pos + 1, end);
+
+        cursor.pos = end + 1;
+
+        try {
+            return { type: "expr", source, node: parseExpression(source) };
+        } catch (err) {
+            throw new Error(`${err.message} (line ${cursor.lineAt(exprStart) + 1}, position ${exprStart})`);
+        }
+    }
+
+};
+
+const specialInlineParsers = [
+    EscapeParser,
+    StrongParser,
+    EmphasisParser,
+    InlineCodeParser,
+    ColorFgParser,
+    ColorBgParser,
+    InputParser,
+    ActionParser,
+    LinkParser,
+    ExpressionParser
+];
+
 const TextParser = {
 
     name: "text",
@@ -290,12 +750,7 @@ const TextParser = {
 
         while (!cursor.eof()) {
 
-            if (
-                cursor.startsWith("**") ||
-                cursor.peek() === "*" ||
-                cursor.peek() === "`" ||
-                cursor.peek() === "\\"
-            )
+            if (specialInlineParsers.some(p => p.match(cursor)))
                 break;
 
             cursor.pos++;
@@ -309,13 +764,7 @@ const TextParser = {
 
 };
 
-const inlineParsers = [
-    EscapeParser,
-    StrongParser,
-    EmphasisParser,
-    InlineCodeParser,
-    TextParser
-];
+const inlineParsers = [...specialInlineParsers, TextParser];
 
 function parseInline(text, lineMap) {
 
@@ -356,13 +805,7 @@ function parseInline(text, lineMap) {
     return children;
 }
 
-const blockParsers = [
-    HeadingParser,
-    HrParser,
-    CodeBlockParser,
-    QuoteParser,
-    ParagraphParser,
-];
+const blockParsers = [...specialBlockParsers, ParagraphParser];
 
 function parseBlocks(cursor) {
 
@@ -387,8 +830,16 @@ function parseBlocks(cursor) {
 }
 
 export function parseDocument(text) {
-    return {
+    const { frontmatter, body } = parseFrontmatter(text);
+
+    const document = {
         type: "document",
-        children: parseBlocks(new Cursor(text))
+        model: frontmatter.model,
+        children: parseBlocks(new Cursor(body))
     };
+
+    if (frontmatter.title !== undefined)
+        document.title = frontmatter.title;
+
+    return document;
 }
