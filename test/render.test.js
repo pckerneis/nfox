@@ -129,6 +129,57 @@ describe("renderAsText", () => {
         assert.throws(() => renderAsText(ast), /Unknown node type: bogus/);
     });
 
+    test("renders a quote", () => {
+        const ast = {
+            type: "document",
+            children: [{ type: "quote", children: [{ type: "text", text: "Hello world" }] }]
+        };
+        assert.equal(renderAsText(ast), "> Hello world");
+    });
+
+    test("does not split quote siblings onto separate lines", () => {
+        const ast = {
+            type: "document",
+            children: [{
+                type: "quote",
+                children: [
+                    { type: "text", text: "well " },
+                    { type: "emphasis", children: [{ type: "text", text: "actually" }] },
+                    { type: "text", text: " this is fine" }
+                ]
+            }]
+        };
+        assert.equal(renderAsText(ast), "> well *actually* this is fine");
+    });
+
+    test("wraps a quote at the given width, prefixing every line", () => {
+        const ast = {
+            type: "document",
+            children: [{
+                type: "quote",
+                children: [{ type: "text", text: "one two three four five six seven eight" }]
+            }]
+        };
+        assert.equal(
+            renderAsText(ast, { width: 20 }),
+            "> one two three four\n> five six seven\n> eight"
+        );
+    });
+
+    test("indents a wrapped quote with the given indent, before the marker", () => {
+        const ast = {
+            type: "document",
+            children: [{
+                type: "quote",
+                children: [{ type: "text", text: "one two three four" }]
+            }]
+        };
+        const result = renderAsText(ast, { indent: 2, width: 15 });
+        for (const line of result.split("\n")) {
+            assert.ok(line.startsWith("  > "), `line missing indent+marker: "${line}"`);
+        }
+    });
+
 });
 
 describe("renderAsAnsi", () => {
@@ -203,6 +254,27 @@ describe("renderAsAnsi", () => {
     test("throws on an unknown node type", () => {
         const ast = { type: "document", children: [{ type: "bogus" }] };
         assert.throws(() => renderAsAnsi(ast), /Unknown node type: bogus/);
+    });
+
+    test("renders a quote in gray italic codes", () => {
+        const ast = {
+            type: "document",
+            children: [{ type: "quote", children: [{ type: "text", text: "Hello world" }] }]
+        };
+        assert.equal(renderAsAnsi(ast), "\x1b[90m\x1b[3m> Hello world\x1b[0m");
+    });
+
+    test("wraps a quote at the given width, prefixing every line", () => {
+        const ast = {
+            type: "document",
+            children: [{
+                type: "quote",
+                children: [{ type: "text", text: "one two three four five six seven eight" }]
+            }]
+        };
+        const result = renderAsAnsi(ast, { width: 20 });
+        const visibleLines = result.replace(/\x1b\[[0-9;]*m/g, "").split("\n");
+        assert.deepEqual(visibleLines, ["> one two three four", "> five six seven", "> eight"]);
     });
 
 });

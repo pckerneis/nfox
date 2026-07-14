@@ -89,6 +89,26 @@ const CodeBlockParser = {
 
 };
 
+const QuoteParser = {
+
+    name: "quote",
+
+    match(cursor) {
+        return cursor.peek().startsWith("> ");
+    },
+
+    parse(cursor) {
+        const line = cursor.next();
+        const content = line.slice(2).trim();
+
+        return {
+            type: "quote",
+            children: parseInline(content)
+        };
+    }
+
+};
+
 const ParagraphParser = {
 
     name: "paragraph",
@@ -282,7 +302,8 @@ const blockParsers = [
     HeadingParser,
     HrParser,
     CodeBlockParser,
-    ParagraphParser
+    QuoteParser,
+    ParagraphParser,
 ];
 
 export function parseDocument(text) {

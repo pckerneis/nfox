@@ -1,5 +1,5 @@
 import { parseDocument } from './parse.js';
-import { renderAsText, renderAsAnsi } from './render.js';
+import { renderAsText, renderAsAnsi, renderAsHtml } from './render.js';
 
 const ast = parseDocument(`
 # Hello
@@ -24,3 +24,28 @@ console.log(textOutput);
 const ansiOutput = renderAsAnsi(ast);
 
 console.log(ansiOutput);
+
+const htmlOutput = renderAsHtml(ast);
+
+console.log(htmlOutput);
+
+// Wrap in a document structure for HTML output
+
+const htmlDocument = `<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Document</title>
+</head>
+<body>
+${htmlOutput}
+</body>
+</html>
+`;
+
+// Write the HTML document to a file
+import fs from 'fs';
+fs.writeFileSync('output.html', htmlDocument);
+
+console.log("HTML output written to output.html");

@@ -41,6 +41,9 @@ export function renderAsText(ast, options = {}) {
                 return "`" + node.text + "`";
             case "codeBlock":
                 return "```\n" + wrapText(node.text, currentIndent) + "\n```";
+            case "quote":
+                const quoteLines = wrapText(node.children.map(child => renderNode(child, currentIndent + 2)).join(""), currentIndent + 2).split("\n");
+                return quoteLines.map(line => line.slice(0, currentIndent) + "> " + line.slice(currentIndent + 2)).join("\n");
             case "hr":
                 return "---";
             default:
@@ -107,8 +110,52 @@ export function renderAsAnsi(ast, options = {}) {
             case "codeBlock":
                 const wrappedCodeBlock = wrapText(node.text, currentIndent);
                 return ACCENT + "```\n" + wrappedCodeBlock + "\n```" + RESET;
+            case "quote":
+                const quoteLines = wrapText(node.children.map(child => renderNode(child, currentIndent + 2)).join(""), currentIndent + 2).split("\n");
+                const quoteContent = quoteLines.map(line => line.slice(0, currentIndent) + "> " + line.slice(currentIndent + 2)).join("\n");
+                return GRAY + ITALIC + quoteContent + RESET;
             case "hr":
                 return GRAY + "---" + RESET;
+            default:
+                throw new Error(`Unknown node type: ${node.type}`);
+        }
+    }
+
+    return renderNode(ast, indent);
+}
+
+export function renderAsHtml(ast, options = {}) {
+    const { indent = 0 } = options;
+    
+    function renderNode(node, currentIndent) {
+        const indentStr = ' '.repeat(currentIndent);
+        switch (node.type) {
+            case "document":
+                return node.children.map(child => renderNode(child, currentIndent)).join("\n");
+            case "heading":
+                const level = node.level;
+                const content = node.children.map(child => renderNode(child, currentIndent)).join("");
+                return `${indentStr}<h${level}>${content}</h${level}>`;
+            case "paragraph":
+                const paragraphContent = node.children.map(child => renderNode(child, currentIndent)).join("");
+                return `${indentStr}<p>${paragraphContent}</p>`;
+            case "text":
+                return node.text;
+            case "emphasis":
+                const emphasisContent = node.children.map(child => renderNode(child, currentIndent)).join("");
+                return `<em>${emphasisContent}</em>`;
+            case "strong":
+                const strongContent = node.children.map(child => renderNode(child, currentIndent)).join("");
+                return `<strong>${strongContent}</strong>`;
+            case "inlineCode":
+                return `<code>${node.text}</code>`;
+            case "codeBlock":
+                return `${indentStr}<pre><code>${node.text}</code></pre>`;
+            case "quote":
+                const quoteContent = node.children.map(child => renderNode(child, currentIndent + 2)).join("\n");
+                return `${indentStr}<blockquote>\n${quoteContent}\n${indentStr}</blockquote>`;
+            case "hr":
+                return `${indentStr}<hr />`;
             default:
                 throw new Error(`Unknown node type: ${node.type}`);
         }
