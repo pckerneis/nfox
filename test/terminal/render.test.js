@@ -147,4 +147,120 @@ describe("renderAsAnsi", () => {
         assert.deepEqual(visibleLines, ["> ```", "> const x = 1;", "> ```"]);
     });
 
+    test("wraps a colour tag in its ANSI colour code", () => {
+        const ast = {
+            type: "document",
+            children: [{ type: "paragraph", children: [{ type: "colorFg", color: "green", children: [{ type: "text", text: "hi" }] }] }]
+        };
+        assert.equal(renderAsAnsi(ast), "\x1b[32mhi\x1b[0m");
+    });
+
+    test("underlines a link, styled differently for internal vs external", () => {
+        const internal = { type: "document", children: [{ type: "paragraph", children: [{ type: "link", url: "/", external: false, children: [{ type: "text", text: "home" }] }] }] };
+        const external = { type: "document", children: [{ type: "paragraph", children: [{ type: "link", url: "https://x.test", external: true, children: [{ type: "text", text: "x" }] }] }] };
+        assert.equal(renderAsAnsi(internal), "\x1b[36m\x1b[4mhome\x1b[0m");
+        assert.equal(renderAsAnsi(external), "\x1b[90m\x1b[4mx\x1b[0m");
+    });
+
+    test("renders an input showing its bound state value", () => {
+        const ast = { type: "document", model: { name: "you" }, children: [{ type: "paragraph", children: [{ type: "input", name: "name" }] }] };
+        assert.equal(renderAsAnsi(ast), "\x1b[36m[you]\x1b[0m");
+    });
+
+    test("renders an action as its label", () => {
+        const ast = { type: "document", children: [{ type: "paragraph", children: [{ type: "action", id: "demo", label: "press me" }] }] };
+        assert.equal(renderAsAnsi(ast), "\x1b[1m\x1b[36m[press me]\x1b[0m");
+    });
+
+    test("evaluates an expr node against the document model", () => {
+        const ast = {
+            type: "document",
+            model: { presses: 3 },
+            children: [{ type: "paragraph", children: [{ type: "expr", node: { type: "ident", name: "presses" } }] }]
+        };
+        assert.equal(renderAsAnsi(ast), "3");
+    });
+
+    test("renders a list with a hanging indent for wrapped items", () => {
+        const ast = {
+            type: "document",
+            children: [{ type: "list", items: [
+                { children: [{ type: "text", text: "one two three four five six" }] },
+                { children: [{ type: "text", text: "short" }] }
+            ] }]
+        };
+        const result = renderAsAnsi(ast, { width: 12 });
+        assert.deepEqual(result.split("\n"), [
+            "- one two",
+            "  three four",
+            "  five six",
+            "- short"
+        ]);
+    });
+
+    test("renders a table with box-drawing characters, sized to content", () => {
+        const ast = {
+            type: "document",
+            children: [{
+                type: "table",
+                align: [null, "right"],
+                header: [{ children: [{ type: "text", text: "Name" }] }, { children: [{ type: "text", text: "Value" }] }],
+                rows: [[{ children: [{ type: "text", text: "rows" }] }, { children: [{ type: "text", text: "2" }] }]]
+            }]
+        };
+        const result = renderAsAnsi(ast).replace(/\x1b\[[0-9;]*m/g, "");
+        assert.deepEqual(result.split("\n"), [
+            "┌──────┬───────┐",
+            "│ Name │ Value │",
+            "├──────┼───────┤",
+            "│ rows │     2 │",
+            "└──────┴───────┘"
+        ]);
+    });
+
+    test("evaluates a conditional's matching branch only", () => {
+        const consequent = [{ type: "paragraph", children: [{ type: "text", text: "yes" }] }];
+        const alternate = [{ type: "paragraph", children: [{ type: "text", text: "no" }] }];
+        const truthy = { type: "document", children: [{ type: "conditional", test: { type: "bool", value: true }, consequent, alternate }] };
+        const falsy = { type: "document", children: [{ type: "conditional", test: { type: "bool", value: false }, consequent, alternate }] };
+        assert.equal(renderAsAnsi(truthy), "yes");
+        assert.equal(renderAsAnsi(falsy), "no");
+    });
+
+    test("a conditional with no matching alternate renders nothing", () => {
+        const ast = { type: "document", children: [{ type: "conditional", test: { type: "bool", value: false }, consequent: [{ type: "paragraph", children: [{ type: "text", text: "yes" }] }], alternate: null }] };
+        assert.equal(renderAsAnsi(ast), "");
+    });
+
+    test("renders a canvas cell grid using x/y in scope, with 256-colour fg", () => {
+        const ast = {
+            type: "document",
+            children: [{
+                type: "canvas",
+                width: 2,
+                height: 2,
+                char: { type: "str", value: "#" },
+                fg: { type: "binary", op: "+", left: { type: "ident", name: "x" }, right: { type: "ident", name: "y" } },
+                bg: null
+            }]
+        };
+        const result = renderAsAnsi(ast);
+        assert.deepEqual(result.split("\n"), [
+            "\x1b[38;5;0m#\x1b[0m\x1b[38;5;1m#\x1b[0m",
+            "\x1b[38;5;1m#\x1b[0m\x1b[38;5;2m#\x1b[0m"
+        ]);
+    });
+
+    test("a handler node renders nothing and does not leave a stray blank section", () => {
+        const ast = {
+            type: "document",
+            children: [
+                { type: "paragraph", children: [{ type: "text", text: "one" }] },
+                { type: "handler", event: "tick", statements: [] },
+                { type: "paragraph", children: [{ type: "text", text: "two" }] }
+            ]
+        };
+        assert.equal(renderAsAnsi(ast), "one\n\ntwo");
+    });
+
 });

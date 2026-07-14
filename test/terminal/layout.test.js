@@ -145,3 +145,146 @@ describe("buildLayout - quotes", () => {
     });
 
 });
+
+describe("buildLayout - lists", () => {
+
+    test("gives each item a marker on the first line and hanging indent on wraps", () => {
+        const ast = doc([{ type: "list", items: [
+            { children: [text("one two three four five")] },
+            { children: [text("short")] }
+        ] }]);
+        const layout = buildLayout(ast, 12);
+        assert.deepEqual(layout.lines.map(l => l.text), [
+            "- one two",
+            "  three four",
+            "  five",
+            "- short"
+        ]);
+    });
+
+});
+
+describe("buildLayout - tables", () => {
+
+    test("lays out a table as box-drawn rows sized to content", () => {
+        const ast = doc([{
+            type: "table",
+            align: [null, "right"],
+            header: [{ children: [text("Name")] }, { children: [text("Value")] }],
+            rows: [[{ children: [text("rows")] }, { children: [text("2")] }]]
+        }]);
+        const layout = buildLayout(ast, 80);
+        const visible = layout.lines.map(l => l.text.replace(/\x1b\[[0-9;]*m/g, ""));
+        assert.deepEqual(visible, [
+            "┌──────┬───────┐",
+            "│ Name │ Value │",
+            "├──────┼───────┤",
+            "│ rows │     2 │",
+            "└──────┴───────┘"
+        ]);
+    });
+
+});
+
+describe("buildLayout - conditionals", () => {
+
+    test("lays out only the branch that matches state, flattened like a quote's children", () => {
+        const ast = doc([{
+            type: "conditional",
+            test: { type: "ident", name: "on" },
+            consequent: [paragraph("yes")],
+            alternate: [paragraph("no")]
+        }]);
+        const truthy = buildLayout(ast, 80, { on: true });
+        const falsy = buildLayout(ast, 80, { on: false });
+        assert.deepEqual(truthy.lines.map(l => l.text), ["yes"]);
+        assert.deepEqual(falsy.lines.map(l => l.text), ["no"]);
+    });
+
+    test("a conditional with no matching alternate contributes no lines", () => {
+        const ast = doc([
+            paragraph("before"),
+            { type: "conditional", test: { type: "bool", value: false }, consequent: [paragraph("hidden")], alternate: null },
+            paragraph("after")
+        ]);
+        const layout = buildLayout(ast, 80);
+        assert.deepEqual(layout.lines.map(l => l.text), ["before", "", "after"]);
+    });
+
+});
+
+describe("buildLayout - canvas", () => {
+
+    test("lays out one line per row, evaluating char/fg per cell", () => {
+        const ast = doc([{
+            type: "canvas",
+            width: 2,
+            height: 2,
+            char: { type: "str", value: "#" },
+            fg: null,
+            bg: null
+        }]);
+        const layout = buildLayout(ast, 80);
+        assert.deepEqual(layout.lines.map(l => l.text), ["##", "##"]);
+    });
+
+});
+
+describe("buildLayout - handlers", () => {
+
+    test("a handler node contributes no lines or blocks", () => {
+        const ast = doc([
+            paragraph("before"),
+            { type: "handler", event: "tick", statements: [] },
+            paragraph("after")
+        ]);
+        const layout = buildLayout(ast, 80);
+        assert.deepEqual(layout.lines.map(l => l.text), ["before", "", "after"]);
+        assert.equal(layout.blocks.length, 2);
+    });
+
+});
+
+describe("buildLayout - focusables", () => {
+
+    test("collects an input field in document order", () => {
+        const ast = doc([paragraph("")]);
+        ast.children[0].children = [{ type: "text", text: "Name: " }, { type: "input", name: "username" }];
+        const layout = buildLayout(ast, 80);
+        assert.deepEqual(layout.focusables, [{ type: "input", name: "username" }]);
+    });
+
+    test("collects an action button", () => {
+        const ast = doc([{ type: "paragraph", children: [{ type: "action", id: "demo", label: "press me" }] }]);
+        const layout = buildLayout(ast, 80);
+        assert.deepEqual(layout.focusables, [{ type: "action", id: "demo", label: "press me" }]);
+    });
+
+    test("collects a scrollable code block, but not a code block that fits", () => {
+        const wide = doc([{ type: "codeBlock", text: "x".repeat(100) }]);
+        const narrow = doc([{ type: "codeBlock", text: "short" }]);
+        assert.deepEqual(buildLayout(wide, 20).focusables, [{ type: "scroll", blockIndex: 0 }]);
+        assert.deepEqual(buildLayout(narrow, 80).focusables, []);
+    });
+
+    test("collects input/action inside table cells and list items", () => {
+        const ast = doc([
+            { type: "list", items: [{ children: [{ type: "action", id: "more", label: "add" }] }] },
+            { type: "table", align: [null], header: [{ children: [{ type: "input", name: "x" }] }], rows: [] }
+        ]);
+        const layout = buildLayout(ast, 80);
+        assert.deepEqual(layout.focusables, [
+            { type: "action", id: "more", label: "add" },
+            { type: "input", name: "x" }
+        ]);
+    });
+
+    test("highlights the focused input/action in reverse video", () => {
+        const ast = doc([{ type: "paragraph", children: [{ type: "input", name: "n" }] }]);
+        const plain = buildLayout(ast, 80, { n: "hi" });
+        const focused = buildLayout(ast, 80, { n: "hi" }, { input: "n" });
+        assert.ok(!plain.lines[0].text.includes("\x1b[7m"));
+        assert.ok(focused.lines[0].text.includes("\x1b[7m"));
+    });
+
+});

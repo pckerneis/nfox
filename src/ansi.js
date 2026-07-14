@@ -3,8 +3,48 @@ export const styles = {
     ACCENT: "\x1b[36m",
     RESET: "\x1b[0m",
     BOLD: "\x1b[1m",
-    ITALIC: "\x1b[3m"
+    ITALIC: "\x1b[3m",
+    UNDERLINE: "\x1b[4m",
+    REVERSE: "\x1b[7m"
 };
+
+const BASE_COLORS = ["black", "red", "green", "yellow", "blue", "magenta", "cyan", "white"];
+
+function baseColorIndex(name) {
+    const bright = name.startsWith("bright-");
+    const idx = BASE_COLORS.indexOf(bright ? name.slice("bright-".length) : name);
+
+    if (idx === -1)
+        throw new Error(`Unknown colour "${name}"`);
+
+    return { idx, bright };
+}
+
+// Named colours (the 8 ANSI colours, plus their `bright-` variants) — used by
+// the `[fg:name]`/`[bg:name]` inline tags.
+export function fgColor(name) {
+    const { idx, bright } = baseColorIndex(name);
+    return `\x1b[${(bright ? 90 : 30) + idx}m`;
+}
+
+export function bgColor(name) {
+    const { idx, bright } = baseColorIndex(name);
+    return `\x1b[${(bright ? 100 : 40) + idx}m`;
+}
+
+// 256-colour palette indices — used by `@canvas` cells, whose fg/bg are
+// arbitrary numbers rather than colour names.
+function paletteIndex(n) {
+    return ((Math.trunc(n) % 256) + 256) % 256;
+}
+
+export function fg256(n) {
+    return `\x1b[38;5;${paletteIndex(n)}m`;
+}
+
+export function bg256(n) {
+    return `\x1b[48;5;${paletteIndex(n)}m`;
+}
 
 const ANSI_PATTERN = /\x1b\[[0-9;]*m/g;
 

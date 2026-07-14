@@ -29,6 +29,8 @@ const KEY_SEQUENCES = new Map([
     ["\t", "tab"],
     ["\r", "enter"],
     ["\n", "enter"],
+    ["\x7f", "backspace"],
+    ["\x08", "backspace"],
     ["\x03", "ctrl-c"],
     ["\x1b", "escape"]
 ]);

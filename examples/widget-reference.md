@@ -101,7 +101,7 @@ box-drawing characters and the columns size themselves.
 | show_header | bool |  True   | Show the table header |
 | fixed_rows  | int  |    0    | Number of fixed rows  |
 
-Cells can hold {expressions} too — they recompute live:
+Cells can hold `{expressions}` too — they recompute live:
 
 | Metric       | Value       |
 | ------------ | ----------: |

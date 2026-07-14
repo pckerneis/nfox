@@ -1,5 +1,6 @@
 import { styles, visibleLength, wrapToLines } from "../ansi.js";
-import { renderInlineAnsi } from "./render.js";
+import { renderInlineAnsi, renderTableRows, renderCanvasRows } from "./render.js";
+import { evaluate } from "../expr.js";
 
 const { GRAY, ACCENT, RESET, BOLD, ITALIC } = styles;
 
@@ -24,16 +25,37 @@ const { GRAY, ACCENT, RESET, BOLD, ITALIC } = styles;
 // lets Tab-focus and horizontal scroll reach a code block nested inside a
 // quote: it's just another entry in the same flat array, with its own
 // `viewportWidth` (the width left over after the enclosing quote markers).
+//
+// `focusables` is a second flat, document-order list of every element the
+// CLI runtime's Tab key should be able to reach: scrollable code blocks
+// (`{ type: "scroll", blockIndex }`, referencing the `blocks` entry above),
+// `[input:name]` fields (`{ type: "input", name }`), and `[action:id|label]`
+// buttons (`{ type: "action", id, label }`). `state`/`focus` (the live app
+// state and `{ input, action }` naming whichever one is currently focused)
+// flow into every inline render so `{expr}`/conditionals show live values and
+// the focused input/action is highlighted in place — nothing about *finding*
+// them needs a second pass over the tree.
 
-function layoutHeading(node, width) {
-    const wrapped = wrapToLines(renderInlineAnsi(node.children), width);
+function collectFocusables(children, focusables) {
+    for (const child of children) {
+        if (child.type === "input")
+            focusables.push({ type: "input", name: child.name });
+        else if (child.type === "action")
+            focusables.push({ type: "action", id: child.id, label: child.label });
+        else if (child.children)
+            collectFocusables(child.children, focusables);
+    }
+}
+
+function layoutHeading(node, width, state, focus) {
+    const wrapped = wrapToLines(renderInlineAnsi(node.children, state, focus), width);
     return wrapped.map((line, i) => ({
         text: BOLD + (i === 0 ? "#".repeat(node.level) + " " : "") + line + RESET
     }));
 }
 
-function layoutParagraph(node, width) {
-    return wrapToLines(renderInlineAnsi(node.children), width).map(text => ({ text }));
+function layoutParagraph(node, width, state, focus) {
+    return wrapToLines(renderInlineAnsi(node.children, state, focus), width).map(text => ({ text }));
 }
 
 function layoutHr(width) {
@@ -52,30 +74,82 @@ function layoutCodeBlock(node) {
     return { lines, contentWidth };
 }
 
-// Builds the full layout for a given viewport width. Rebuild on resize —
-// wrapping and horizontal-overflow depend on width, so there is no cheaper
-// incremental update than recomputing this (cheap: it's plain string work,
-// no I/O).
-export function buildLayout(ast, width) {
+// Lists get their own hanging indent (the "- "/"  " prefix), independent of
+// any enclosing quote marker, which is applied uniformly afterwards by emit().
+function layoutList(node, width, state, focus, focusables) {
+    const marker = "- ";
+    const bodyWidth = Math.max(1, width - marker.length);
+
+    return node.items.flatMap(item => {
+        collectFocusables(item.children, focusables);
+        return wrapToLines(renderInlineAnsi(item.children, state, focus), bodyWidth).map((line, i) => ({
+            text: (i === 0 ? marker : " ".repeat(marker.length)) + line
+        }));
+    });
+}
+
+function layoutTable(node, state, focus, focusables) {
+    node.header.forEach(cell => collectFocusables(cell.children, focusables));
+    node.rows.forEach(row => row.forEach(cell => collectFocusables(cell.children, focusables)));
+    return renderTableRows(node, state, focus).map(text => ({ text }));
+}
+
+function layoutCanvas(node, state) {
+    return renderCanvasRows(node, state).map(text => ({ text }));
+}
+
+// Builds the full layout for a given viewport width against a snapshot of
+// app `state` (and, if the CLI runtime has something focused, `focus`).
+// Rebuild whenever width, state, or focus changes — wrapping, conditionals,
+// `{expr}` values, and focus highlighting all depend on them, so there is no
+// cheaper incremental update than recomputing this (cheap: it's plain string
+// work, no I/O).
+export function buildLayout(ast, width, state = {}, focus = {}) {
     const blocks = [];
     const lines = [];
     const lineBlocks = [];
+    const focusables = [];
+
+    // Inserts a blank (or, inside a quote, marker-only) separator between
+    // consecutive *visible* siblings — a handler, or a conditional branch
+    // that emits nothing, must not leave a stray blank line behind, so the
+    // separator is placed only once we know the current node actually
+    // produced output, and only if some earlier sibling did too.
+    function emitSiblings(nodes, innerWidth, marker) {
+        let hasVisiblePrior = false;
+
+        nodes.forEach(node => {
+            const before = lines.length;
+            emit(node, innerWidth, marker);
+            const emitted = lines.length > before;
+
+            if (emitted && hasVisiblePrior) {
+                lines.splice(before, 0, { text: marker ? GRAY + ITALIC + marker + RESET : "" });
+                lineBlocks.splice(before, 0, -1);
+            }
+
+            if (emitted)
+                hasVisiblePrior = true;
+        });
+    }
 
     // `marker` is the plain (uncolored) "> " run accumulated from enclosing
     // quotes. It's colored once per line here rather than once per quote
     // level, so a nested quote's own RESET can never clear an ancestor
     // quote's styling for the rest of that line.
     function emit(node, innerWidth, marker) {
+        if (node.type === "handler")
+            return;
+
         if (node.type === "quote") {
             const quoteInnerWidth = Math.max(1, innerWidth - 2);
-            const childMarker = marker + "> ";
-            node.children.forEach((child, i) => {
-                if (i > 0) {
-                    lines.push({ text: GRAY + ITALIC + childMarker + RESET });
-                    lineBlocks.push(-1);
-                }
-                emit(child, quoteInnerWidth, childMarker);
-            });
+            emitSiblings(node.children, quoteInnerWidth, marker + "> ");
+            return;
+        }
+
+        if (node.type === "conditional") {
+            const branch = evaluate(node.test, state) ? node.consequent : node.alternate;
+            emitSiblings(branch ?? [], innerWidth, marker);
             return;
         }
 
@@ -86,6 +160,9 @@ export function buildLayout(ast, width) {
             const scrollable = contentWidth > innerWidth;
             const blockIndex = blocks.length;
             blocks.push({ type: "code", contentWidth, scrollable, viewportWidth: innerWidth });
+
+            if (scrollable)
+                focusables.push({ type: "scroll", blockIndex });
 
             codeLines.forEach(line => {
                 lines.push({ prefix: coloredMarker, text: line.text });
@@ -98,10 +175,16 @@ export function buildLayout(ast, width) {
             return;
         }
 
+        if (node.type === "heading" || node.type === "paragraph")
+            collectFocusables(node.children, focusables);
+
         const plainLines =
-            node.type === "heading" ? layoutHeading(node, innerWidth) :
-            node.type === "paragraph" ? layoutParagraph(node, innerWidth) :
+            node.type === "heading" ? layoutHeading(node, innerWidth, state, focus) :
+            node.type === "paragraph" ? layoutParagraph(node, innerWidth, state, focus) :
             node.type === "hr" ? layoutHr(innerWidth) :
+            node.type === "list" ? layoutList(node, innerWidth, state, focus, focusables) :
+            node.type === "table" ? layoutTable(node, state, focus, focusables) :
+            node.type === "canvas" ? layoutCanvas(node, state) :
             null;
 
         if (!plainLines)
@@ -115,13 +198,7 @@ export function buildLayout(ast, width) {
         });
     }
 
-    ast.children.forEach((node, i) => {
-        if (i > 0) {
-            lines.push({ text: "" });
-            lineBlocks.push(-1);
-        }
-        emit(node, width, "");
-    });
+    emitSiblings(ast.children, width, "");
 
-    return { blocks, lines, lineBlocks, height: lines.length };
+    return { blocks, lines, lineBlocks, focusables, height: lines.length };
 }

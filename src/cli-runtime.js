@@ -4,6 +4,7 @@ import { styles, visibleLength, clip } from "./ansi.js";
 import { renderAsAnsi } from "./terminal/render.js";
 import { buildLayout } from "./terminal/layout.js";
 import { createScreen } from "./terminal/screen.js";
+import { executeStatements } from "./expr.js";
 import {
     clampScroll,
     computeScrollbar,
@@ -12,35 +13,93 @@ import {
 } from "./terminal/viewport.js";
 
 const HORIZONTAL_SCROLL_STEP = 4;
+const TICK_INTERVAL_MS = 100;
+
+// Walks the AST once collecting every `@on ...` handler by event kind: fired
+// once at startup ("open"), once per frame-loop tick ("tick"), by
+// `[action:id|...]` id, or by key name. Handlers only ever appear alongside
+// prose (top level, or nested in a quote/conditional) — list items and table
+// cells are inline-only and can't contain one.
+function collectHandlers(nodes) {
+    const handlers = { open: [], tick: [], actions: new Map(), keys: new Map() };
+
+    function walk(list) {
+        for (const node of list) {
+            if (node.type === "handler") {
+                if (node.event === "open") handlers.open.push(node.statements);
+                else if (node.event === "tick") handlers.tick.push(node.statements);
+                else if (node.event.startsWith("action:")) handlers.actions.set(node.event.slice("action:".length), node.statements);
+                else if (node.event.startsWith("key:")) handlers.keys.set(node.event.slice("key:".length), node.statements);
+            } else if (node.type === "quote") {
+                walk(node.children);
+            } else if (node.type === "conditional") {
+                walk(node.consequent);
+                if (node.alternate) walk(node.alternate);
+            }
+        }
+    }
+
+    walk(nodes);
+    return handlers;
+}
+
+function buildInitialState(ast) {
+    return { ...structuredClone(ast.model), frame: 0, time: 0 };
+}
 
 // Wires the pure pieces (layout, viewport math) to a real terminal: owns
-// scroll state, the key/resize event loop, and drawing a frame. `screen` is
-// injectable so this can be driven by a fake in tests without a real TTY.
+// scroll/focus/app state, the tick/key/resize event loop, and drawing a
+// frame. `screen` is injectable so this can be driven by a fake in tests
+// without a real TTY.
 export function runCli(filePath, { screen = createScreen() } = {}) {
     const source = readFileSync(filePath, "utf8");
     const ast = parseDocument(source);
+    const handlers = collectHandlers(ast.children);
+    const state = buildInitialState(ast);
+
+    executeStatements(handlers.open.flat(), state);
 
     if (!screen.isInteractive()) {
-        // No TTY to scroll around in (piped output, CI, etc.) — fall back to
-        // printing the whole document once, same as the static renderers.
-        process.stdout.write(renderAsAnsi(ast, { width: 80 }) + "\n");
+        // No TTY to interact with (piped output, CI, etc.) — fall back to
+        // printing a single static frame (post-`@on open`), same as the
+        // static renderers.
+        process.stdout.write(renderAsAnsi(ast, { width: 80, state }) + "\n");
         return;
     }
 
     let layout = null;
     let scrollY = 0;
+    let stateVersion = 0;
+    let focusPos = 0; // index into layout.focusables, cycled by Tab
     const scrollX = {}; // blockIndex -> horizontal offset, for overflowing code blocks
-    let focusPos = 0; // index into scrollableBlockIndices(), cycled by Tab
+    let tickTimer = null;
+
+    function bumpState() {
+        stateVersion++;
+    }
 
     function availableWidth(columns) {
         return Math.max(1, columns - 1); // 1 column reserved for the vertical scrollbar gutter
     }
 
-    function scrollableBlockIndices() {
-        return layout.blocks.reduce((indices, block, i) => {
-            if (block.scrollable) indices.push(i);
-            return indices;
-        }, []);
+    function entryAt(focusables) {
+        return focusables.length ? focusables[focusPos % focusables.length] : null;
+    }
+
+    function focusFor(focusables) {
+        const entry = entryAt(focusables);
+        if (entry?.type === "input") return { input: entry.name };
+        if (entry?.type === "action") return { action: entry.id };
+        return {};
+    }
+
+    function focusedEntry() {
+        return entryAt(layout ? layout.focusables : []);
+    }
+
+    function cycleFocus(direction) {
+        const entries = layout ? layout.focusables : [];
+        if (entries.length) focusPos = (focusPos + direction + entries.length) % entries.length;
     }
 
     function clampHorizontalState() {
@@ -51,11 +110,20 @@ export function runCli(filePath, { screen = createScreen() } = {}) {
         });
     }
 
+    // Which entry is focused depends on `layout.focusables`, which is itself
+    // an output of buildLayout — so on the very first build (or whenever the
+    // set of focusables shifts) there's no layout yet to derive `focus` from.
+    // A cheap discovery pass (focus-less) resolves that before the real
+    // build, so even the first frame highlights the right widget instead of
+    // only picking it up on the next rebuild.
     function ensureLayout() {
         const width = availableWidth(screen.size().columns);
-        if (!layout || layout.builtForWidth !== width) {
-            layout = buildLayout(ast, width);
+        if (!layout || layout.builtForWidth !== width || layout.builtForStateVersion !== stateVersion || layout.builtForFocusPos !== focusPos) {
+            const discovery = buildLayout(ast, width, state, {});
+            layout = buildLayout(ast, width, state, focusFor(discovery.focusables));
             layout.builtForWidth = width;
+            layout.builtForStateVersion = stateVersion;
+            layout.builtForFocusPos = focusPos;
             clampHorizontalState();
         }
         return width;
@@ -109,30 +177,56 @@ export function runCli(filePath, { screen = createScreen() } = {}) {
         screen.draw(outputLines);
     }
 
-    function focusedBlockIndex() {
-        const indices = scrollableBlockIndices();
-        return indices.length ? indices[focusPos % indices.length] : null;
-    }
-
-    function cycleFocus(direction) {
-        const indices = scrollableBlockIndices();
-        if (indices.length) focusPos = (focusPos + direction + indices.length) % indices.length;
-    }
-
     function scrollHorizontal(delta) {
-        const blockIndex = focusedBlockIndex();
-        if (blockIndex === null) return;
+        const entry = focusedEntry();
+        if (!entry || entry.type !== "scroll") return;
 
         ensureLayout();
-        const block = layout.blocks[blockIndex];
-        scrollX[blockIndex] = clampScroll({
+        const block = layout.blocks[entry.blockIndex];
+        scrollX[entry.blockIndex] = clampScroll({
             contentSize: block.contentWidth,
             viewportSize: block.viewportWidth,
-            offset: (scrollX[blockIndex] || 0) + delta
+            offset: (scrollX[entry.blockIndex] || 0) + delta
         });
     }
 
+    // Handles whatever doesn't have a fixed key binding: text entry into a
+    // focused input, activating a focused action on Enter, and any
+    // `@on key:<key>` handler. Returns whether the key was consumed (and a
+    // re-render is warranted).
+    function handleWidgetKey(key) {
+        const entry = focusedEntry();
+
+        if (entry?.type === "input") {
+            if (key === "backspace") {
+                state[entry.name] = String(state[entry.name] ?? "").slice(0, -1);
+                bumpState();
+                return true;
+            }
+            if (key.length === 1) {
+                state[entry.name] = String(state[entry.name] ?? "") + key;
+                bumpState();
+                return true;
+            }
+        }
+
+        if (entry?.type === "action" && key === "enter") {
+            executeStatements(handlers.actions.get(entry.id) ?? [], state);
+            bumpState();
+            return true;
+        }
+
+        if (handlers.keys.has(key)) {
+            executeStatements(handlers.keys.get(key), state);
+            bumpState();
+            return true;
+        }
+
+        return false;
+    }
+
     function shutdown() {
+        if (tickTimer) clearInterval(tickTimer);
         screen.close();
         process.exit(0);
     }
@@ -156,7 +250,7 @@ export function runCli(filePath, { screen = createScreen() } = {}) {
                 shutdown();
                 return;
             default:
-                return;
+                if (!handleWidgetKey(key)) return;
         }
         render();
     });
@@ -168,6 +262,16 @@ export function runCli(filePath, { screen = createScreen() } = {}) {
 
     process.on("SIGINT", shutdown);
     process.on("SIGTERM", shutdown);
+
+    if (handlers.tick.length > 0) {
+        tickTimer = setInterval(() => {
+            state.frame += 1;
+            state.time += TICK_INTERVAL_MS;
+            handlers.tick.forEach(statements => executeStatements(statements, state));
+            bumpState();
+            render();
+        }, TICK_INTERVAL_MS);
+    }
 
     screen.open();
     render();
