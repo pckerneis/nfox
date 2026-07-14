@@ -25,6 +25,8 @@ function renderInlineNodeAnsi(node, state, focus = {}) {
             return BOLD + renderInlineAnsi(node.children, state, focus) + RESET;
         case "inlineCode":
             return ACCENT + node.text + RESET;
+        case "lineBreak":
+            return "\n";
         case "colorFg":
             return fgColor(node.color) + renderInlineAnsi(node.children, state, focus) + RESET;
         case "colorBg":
@@ -136,6 +138,7 @@ export function renderAsAnsi(ast, options = {}) {
             case "emphasis":
             case "strong":
             case "inlineCode":
+            case "lineBreak":
             case "colorFg":
             case "colorBg":
             case "link":

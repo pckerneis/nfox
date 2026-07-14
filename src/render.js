@@ -23,6 +23,8 @@ export function renderAsHtml(ast, options = {}) {
                 return `<strong>${strongContent}</strong>`;
             case "inlineCode":
                 return `<code>${node.text}</code>`;
+            case "lineBreak":
+                return `<br />`;
             case "codeBlock":
                 return `${indentStr}<pre><code>${node.text}</code></pre>`;
             case "quote":

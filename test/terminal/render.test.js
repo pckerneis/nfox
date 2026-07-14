@@ -82,6 +82,21 @@ describe("renderAsAnsi", () => {
         );
     });
 
+    test("a lineBreak forces a new line regardless of remaining width", () => {
+        const ast = {
+            type: "document",
+            children: [{
+                type: "paragraph",
+                children: [
+                    { type: "text", text: "one" },
+                    { type: "lineBreak" },
+                    { type: "text", text: "two" }
+                ]
+            }]
+        };
+        assert.equal(renderAsAnsi(ast, { width: 20 }), "one\ntwo");
+    });
+
     test("throws on an unknown node type", () => {
         const ast = { type: "document", children: [{ type: "bogus" }] };
         assert.throws(() => renderAsAnsi(ast), /Unknown node type: bogus/);

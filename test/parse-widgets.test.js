@@ -53,6 +53,15 @@ describe("parseDocument - lists", () => {
         assert.equal(ast.children[0].items[0].children[0].text, "a long item that wraps onto a second line");
     });
 
+    test("a line ending in two-or-more spaces inserts a lineBreak within a list item", () => {
+        const ast = parseDocument("- one  \n  two");
+        assert.deepEqual(ast.children[0].items[0].children, [
+            { type: "text", text: "one" },
+            { type: "lineBreak" },
+            { type: "text", text: "two" }
+        ]);
+    });
+
     test("parses inline formatting within a list item", () => {
         const ast = parseDocument("- **bold** item");
         assert.deepEqual(ast.children[0].items[0].children[0], {

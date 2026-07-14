@@ -149,6 +149,25 @@ describe("parseDocument - block parsing", () => {
         assert.equal(ast.children[0].children[0].text, "Line one Line two");
     });
 
+    test("a line ending in two-or-more spaces inserts a lineBreak instead of joining with a space", () => {
+        const ast = parseDocument("Line one  \nLine two");
+        assert.deepEqual(ast.children[0].children, [
+            { type: "text", text: "Line one" },
+            { type: "lineBreak" },
+            { type: "text", text: "Line two" }
+        ]);
+    });
+
+    test("a single trailing space does not insert a lineBreak", () => {
+        const ast = parseDocument("Line one \nLine two");
+        assert.equal(ast.children[0].children[0].text, "Line one  Line two");
+    });
+
+    test("a trailing hard break at the end of a paragraph has no effect", () => {
+        const ast = parseDocument("Just some text.  ");
+        assert.deepEqual(ast.children[0].children, [{ type: "text", text: "Just some text." }]);
+    });
+
     test("paragraph stops at a heading", () => {
         const ast = parseDocument("Para text\n# Heading");
         assert.equal(ast.children.length, 2);

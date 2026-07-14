@@ -25,6 +25,21 @@ describe("renderAsHtml", () => {
         assert.equal(renderAsHtml(ast), "<p>Hello world</p>");
     });
 
+    test("renders a lineBreak as a <br />", () => {
+        const ast = {
+            type: "document",
+            children: [{
+                type: "paragraph",
+                children: [
+                    { type: "text", text: "Line one" },
+                    { type: "lineBreak" },
+                    { type: "text", text: "Line two" }
+                ]
+            }]
+        };
+        assert.equal(renderAsHtml(ast), "<p>Line one<br />Line two</p>");
+    });
+
     test("renders emphasis, strong, and inline code", () => {
         const ast = {
             type: "document",

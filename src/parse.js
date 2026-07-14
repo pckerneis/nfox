@@ -143,8 +143,9 @@ const ListParser = {
             while (!cursor.eof() && cursor.peek().startsWith("  ") && !LIST_ITEM_PATTERN.test(cursor.peek().slice(2)))
                 lines.push(cursor.next().slice(2));
 
+            const { text, lineMap } = joinLines(lines, itemStartLine);
             items.push({
-                children: parseInline(lines.join(" "), buildLineMap(lines, itemStartLine))
+                children: parseInline(text, lineMap)
             });
         }
 
@@ -392,28 +393,48 @@ const ParagraphParser = {
             lines.push(cursor.next());
         }
 
+        const { text, lineMap } = joinLines(lines, startLine);
+
         return {
             type: "paragraph",
-            children: parseInline(lines.join(" "), buildLineMap(lines, startLine))
+            children: parseInline(text, lineMap)
         };
     }
 
 };
 
-function buildLineMap(lines, startLine) {
+const HARD_BREAK_PATTERN = /  +$/;
+const HARD_BREAK_MARKER = "\u0000";
 
-    const map = [];
+// Joins raw block lines (a paragraph's lines, or a list item's continuation
+// lines) into one string for parseInline, plus a lineMap of the same length
+// mapping each character back to its source line. A line ending in two or
+// more spaces — Markdown's own hard-break syntax — gets a HARD_BREAK_MARKER
+// separator instead of a plain " "; LineBreakParser below turns that back
+// into an explicit line-break node during inline parsing.
+function joinLines(lines, startLine) {
 
-    lines.forEach((line, i) => {
+    let text = "";
+    const lineMap = [];
+
+    lines.forEach((rawLine, i) => {
+
+        const isLast = i === lines.length - 1;
+        const hardBreak = HARD_BREAK_PATTERN.test(rawLine);
+        const line = hardBreak ? rawLine.replace(HARD_BREAK_PATTERN, "") : rawLine;
 
         for (let j = 0; j < line.length; j++)
-            map.push(startLine + i);
+            lineMap.push(startLine + i);
 
-        if (i < lines.length - 1)
-            map.push(startLine + i);
+        text += line;
+
+        if (!isLast) {
+            text += hardBreak ? HARD_BREAK_MARKER : " ";
+            lineMap.push(startLine + i);
+        }
     });
 
-    return map;
+    return { text, lineMap };
 }
 
 const StrongParser = {
@@ -491,6 +512,21 @@ const EscapeParser = {
             type: "text",
             text
         };
+    }
+
+};
+
+const LineBreakParser = {
+
+    name: "lineBreak",
+
+    match(cursor) {
+        return cursor.peek() === HARD_BREAK_MARKER;
+    },
+
+    parse(cursor) {
+        cursor.pos++;
+        return { type: "lineBreak" };
     }
 
 };
@@ -725,6 +761,7 @@ const ExpressionParser = {
 
 const specialInlineParsers = [
     EscapeParser,
+    LineBreakParser,
     StrongParser,
     EmphasisParser,
     InlineCodeParser,

@@ -61,7 +61,7 @@ export function visibleLength(text) {
     return text.replace(ANSI_PATTERN, "").length;
 }
 
-export function wrapToLines(text, width, indent = 0) {
+function wrapWordsToLines(text, width, indent) {
     const lines = [];
     const words = text.split(" ");
     let currentLine = " ".repeat(indent);
@@ -80,6 +80,14 @@ export function wrapToLines(text, width, indent = 0) {
     }
 
     return lines;
+}
+
+// A rendered `lineBreak` node (Markdown's own hard-break syntax, two-or-more
+// trailing spaces) surfaces here as a literal "\n" — each segment it splits
+// off is word-wrapped independently, forcing a line break regardless of how
+// much room is left on the current line.
+export function wrapToLines(text, width, indent = 0) {
+    return text.split("\n").flatMap(segment => wrapWordsToLines(segment, width, indent));
 }
 
 // Like wrapToLines, but for a code block's raw text: existing lines carry

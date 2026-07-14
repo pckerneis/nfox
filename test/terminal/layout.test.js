@@ -26,6 +26,15 @@ describe("buildLayout", () => {
         layout.lines.forEach(line => assert.ok(visibleLength(line.text) <= 10));
     });
 
+    test("a lineBreak within a paragraph starts a new layout line", () => {
+        const ast = doc([{
+            type: "paragraph",
+            children: [text("one"), { type: "lineBreak" }, text("two")]
+        }]);
+        const layout = buildLayout(ast, 80);
+        assert.deepEqual(layout.lines.map(line => line.text), ["one", "two"]);
+    });
+
     test("separates top-level blocks with one blank line", () => {
         const ast = doc([
             { type: "paragraph", children: [text("first")] },
