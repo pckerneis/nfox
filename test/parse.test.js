@@ -30,6 +30,16 @@ describe("parseDocument - block parsing", () => {
         assert.equal(ast.children[0].children[0].text, "Padded");
     });
 
+    test("parses headings from level 1 to 6", () => {
+        const ast = parseDocument("# One\n\n## Two\n\n### Three\n\n#### Four\n\n##### Five\n\n###### Six");
+        assert.deepEqual(ast.children.map(child => child.level), [1, 2, 3, 4, 5, 6]);
+    });
+
+    test("does not treat more than 6 #s as a heading", () => {
+        const ast = parseDocument("####### Not a heading");
+        assert.equal(ast.children[0].type, "paragraph");
+    });
+
     test("parses a horizontal rule", () => {
         const ast = parseDocument("---");
         assert.deepEqual(ast.children[0], { type: "hr" });

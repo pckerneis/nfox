@@ -36,22 +36,25 @@ const HrParser = {
 };
 
 
+const HEADING_PATTERN = /^(#{1,6}) /;
+
 const HeadingParser = {
 
     name: "heading",
 
     match(cursor) {
-        return cursor.peek().startsWith("# ");
+        return HEADING_PATTERN.test(cursor.peek());
     },
 
     parse(cursor) {
         const startLine = cursor.line;
         const line = cursor.next();
-        const content = line.slice(2).trim();
+        const [, hashes] = line.match(HEADING_PATTERN);
+        const content = line.slice(hashes.length + 1).trim();
 
         return {
             type: "heading",
-            level: 1,
+            level: hashes.length,
             children: parseInline(content, new Array(content.length).fill(startLine))
         };
     }
@@ -133,7 +136,7 @@ const ParagraphParser = {
 
             if (
                 line.trim() === "" ||
-                line.startsWith("# ") ||
+                HEADING_PATTERN.test(line) ||
                 line.startsWith("```") ||
                 line.trim() === "---" ||
                 line.startsWith(">")
