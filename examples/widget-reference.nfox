@@ -19,7 +19,10 @@ Up to 6 levels are supported.
 ## paragraphs
 
 Plain text wraps to the reading column on its own. A blank line ends a
-paragraph and starts the next block — there is no other way to break one.
+paragraph and starts the next block.
+
+Ending a line with two or more trailing spaces  
+inserts a line break without starting a new paragraph.
 
 ## lists
 
