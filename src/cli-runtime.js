@@ -54,11 +54,11 @@ function defaultReportFatalError(message) {
 }
 
 // A relative link may omit the extension ("widget-reference" for
-// "widget-reference.md") — only fill one in when the target genuinely has
+// "widget-reference.nfox") — only fill one in when the target genuinely has
 // none, so a link to a file that legitimately has a dot in its name
 // (unusual, but not this function's call) is left alone.
 function withDefaultExtension(path) {
-    return extname(path) ? path : path + ".md";
+    return extname(path) ? path : path + ".nfox";
 }
 
 // Wires the pure pieces (layout, viewport math) to a real terminal: owns
@@ -67,16 +67,16 @@ function withDefaultExtension(path) {
 // without a real TTY.
 export function runCli(filePath, { screen = createScreen(), openExternal = openExternalLink, reportFatalError = defaultReportFatalError } = {}) {
     // `filePath` may name either a document directly, or a folder whose
-    // "index.md" is opened instead — either way, its directory becomes the
+    // "index.nfox" is opened instead — either way, its directory becomes the
     // root that anchors every root-relative ("/…") link for the rest of the
     // session, regardless of which document is currently on screen.
     const resolvedInput = resolvePath(filePath);
     const isFolder = existsSync(resolvedInput) && statSync(resolvedInput).isDirectory();
     const rootDir = isFolder ? resolvedInput : dirname(resolvedInput);
-    const indexPath = join(rootDir, "index.md");
+    const indexPath = join(rootDir, "index.nfox");
 
     if (isFolder && !existsSync(indexPath)) {
-        reportFatalError(`No index.md found in ${rootDir}`);
+        reportFatalError(`No index.nfox found in ${rootDir}`);
         return;
     }
 
@@ -149,7 +149,7 @@ export function runCli(filePath, { screen = createScreen(), openExternal = openE
     }
 
     // Root-relative ("/…") resolves against the root folder, with bare "/"
-    // meaning its "index.md"; anything else resolves relative to whichever
+    // meaning its "index.nfox"; anything else resolves relative to whichever
     // document is currently displayed, extension-optional either way.
     function resolveInternalLink(url) {
         if (url === "/") return indexPath;
@@ -435,7 +435,7 @@ const invokedDirectly = process.argv[1] && import.meta.url === `file://${process
 if (invokedDirectly) {
     const filePath = process.argv[2];
     if (!filePath) {
-        console.error("Usage: node src/cli-runtime.js <file.md>");
+        console.error("Usage: node src/cli-runtime.js <file.nfox>");
         process.exit(1);
     }
     runCli(filePath);

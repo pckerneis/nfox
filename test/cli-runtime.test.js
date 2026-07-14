@@ -14,7 +14,7 @@ process.setMaxListeners(50);
 let dir;
 
 before(() => {
-    dir = mkdtempSync(join(tmpdir(), "docshare-cli-test-"));
+    dir = mkdtempSync(join(tmpdir(), "nfox-cli-test-"));
 });
 
 after(() => {
@@ -56,7 +56,7 @@ function createFakeScreen({ columns = 40, rows = 20 } = {}) {
 describe("runCli - actions", () => {
 
     test("activating a focused action button runs its handler and re-renders", () => {
-        const filePath = writeDoc("action.md", [
+        const filePath = writeDoc("action.nfox", [
             "---",
             "model:",
             "  presses: 0",
@@ -81,7 +81,7 @@ describe("runCli - actions", () => {
     });
 
     test("Tab cycles focus between two actions, and Enter only activates the focused one", () => {
-        const filePath = writeDoc("actions-two.md", [
+        const filePath = writeDoc("actions-two.nfox", [
             "---",
             "model:",
             "  rows: 2",
@@ -115,7 +115,7 @@ describe("runCli - focus and viewport", () => {
 
     test("scrolling the focused element out of view resets focus, so Enter no longer activates it", () => {
         const filler = Array.from({ length: 20 }, (_, i) => `filler ${i}`).join("\n\n");
-        const filePath = writeDoc("scroll-reset.md", [
+        const filePath = writeDoc("scroll-reset.nfox", [
             "---",
             "model:",
             "  presses: 0",
@@ -145,7 +145,7 @@ describe("runCli - focus and viewport", () => {
 
     test("resizing the viewport so the focused element no longer fits resets focus", () => {
         const filler = n => Array.from({ length: n }, (_, i) => `filler ${i}`).join("\n\n");
-        const filePath = writeDoc("resize-reset.md", [
+        const filePath = writeDoc("resize-reset.nfox", [
             "---",
             "model:",
             "  presses: 0",
@@ -181,7 +181,7 @@ describe("runCli - focus and viewport", () => {
 
     test("after a reset, Tab/Shift-Tab jump to the first/last focusable that's currently visible (not the document's first/last)", () => {
         const filler = i => `filler ${i}`;
-        const filePath = writeDoc("visible-jump.md", [
+        const filePath = writeDoc("visible-jump.nfox", [
             "---",
             "model:",
             "  lastFired: \"\"",
@@ -259,7 +259,7 @@ describe("runCli - focus and viewport", () => {
 
     test("Tab auto-scrolls to keep the newly focused element visible", () => {
         const filler = Array.from({ length: 10 }, (_, i) => `filler ${i}`).join("\n\n");
-        const filePath = writeDoc("tab-autoscroll.md", [
+        const filePath = writeDoc("tab-autoscroll.nfox", [
             "[action:more|add] top button",
             "",
             filler,
@@ -283,7 +283,7 @@ describe("runCli - focus and viewport", () => {
 describe("runCli - links", () => {
 
     test("pressing Enter on a focused external link delegates it to the host, without changing the document", () => {
-        const filePath = writeDoc("external-link.md", "[example](https://example.com/x)");
+        const filePath = writeDoc("external-link.nfox", "[example](https://example.com/x)");
 
         const opened = [];
         const fake = createFakeScreen();
@@ -297,8 +297,8 @@ describe("runCli - links", () => {
     });
 
     test("pressing Enter on a focused internal link loads that document in the same terminal", () => {
-        writeDoc("other.md", "the other page");
-        const filePath = writeDoc("internal-link.md", "[go](other.md)");
+        writeDoc("other.nfox", "the other page");
+        const filePath = writeDoc("internal-link.nfox", "[go](other.nfox)");
 
         const fake = createFakeScreen();
         runCli(filePath, { screen: fake.screen });
@@ -309,9 +309,9 @@ describe("runCli - links", () => {
         assert.match(fake.visibleText(), /the other page/);
     });
 
-    test("a relative link may omit its .md extension", () => {
-        writeDoc("no-ext-target.md", "target page");
-        const filePath = writeDoc("no-ext-source.md", "[go](no-ext-target)");
+    test("a relative link may omit its .nfox extension", () => {
+        writeDoc("no-ext-target.nfox", "target page");
+        const filePath = writeDoc("no-ext-source.nfox", "[go](no-ext-target)");
 
         const fake = createFakeScreen();
         runCli(filePath, { screen: fake.screen });
@@ -320,11 +320,11 @@ describe("runCli - links", () => {
         assert.match(fake.visibleText(), /target page/);
     });
 
-    test("opening a folder loads its index.md, and a root-relative link (\"/\") navigates back to it from elsewhere in the folder", () => {
+    test("opening a folder loads its index.nfox, and a root-relative link (\"/\") navigates back to it from elsewhere in the folder", () => {
         const siteDir = join(dir, "site-root");
         mkdirSync(siteDir);
-        writeFileSync(join(siteDir, "index.md"), "home [next](away)");
-        writeFileSync(join(siteDir, "away.md"), "away page [back](/)");
+        writeFileSync(join(siteDir, "index.nfox"), "home [next](away)");
+        writeFileSync(join(siteDir, "away.nfox"), "away page [back](/)");
 
         const fake = createFakeScreen();
         runCli(siteDir, { screen: fake.screen });
@@ -333,11 +333,11 @@ describe("runCli - links", () => {
         fake.pressKey("enter"); // home -> "away" (extension omitted)
         assert.match(fake.visibleText(), /away page/);
 
-        fake.pressKey("enter"); // away -> "/" (this folder's index.md)
+        fake.pressKey("enter"); // away -> "/" (this folder's index.nfox)
         assert.match(fake.visibleText(), /home/);
     });
 
-    test("opening a folder without an index.md reports a fatal error instead of opening the screen", () => {
+    test("opening a folder without an index.nfox reports a fatal error instead of opening the screen", () => {
         const emptyDir = join(dir, "empty-root");
         mkdirSync(emptyDir);
 
@@ -346,14 +346,14 @@ describe("runCli - links", () => {
         runCli(emptyDir, { screen: fake.screen, reportFatalError: message => errors.push(message) });
 
         assert.equal(errors.length, 1);
-        assert.match(errors[0], /index\.md/);
+        assert.match(errors[0], /index\.nfox/);
     });
 
     test("navigating to a new document resets scroll and focus state", () => {
         const filler = Array.from({ length: 10 }, (_, i) => `filler ${i}`).join("\n\n");
-        writeDoc("target.md", "target page");
-        const filePath = writeDoc("nav-reset.md", [
-            "[go](target.md)",
+        writeDoc("target.nfox", "target page");
+        const filePath = writeDoc("nav-reset.nfox", [
+            "[go](target.nfox)",
             "",
             filler
         ].join("\n"));
@@ -374,7 +374,7 @@ describe("runCli - links", () => {
 describe("runCli - input fields", () => {
 
     test("typing appends to the bound state field; backspace removes the last character", () => {
-        const filePath = writeDoc("input.md", [
+        const filePath = writeDoc("input.nfox", [
             "---",
             "model:",
             "  name: \"\"",
@@ -395,7 +395,7 @@ describe("runCli - input fields", () => {
     });
 
     test("the focused input is highlighted in reverse video", () => {
-        const filePath = writeDoc("input-focus.md", "[input:x]");
+        const filePath = writeDoc("input-focus.nfox", "[input:x]");
         const fake = createFakeScreen();
         runCli(filePath, { screen: fake.screen });
         assert.match(fake.rawText(), /\x1b\[7m/);
@@ -406,7 +406,7 @@ describe("runCli - input fields", () => {
 describe("runCli - conditionals", () => {
 
     test("a conditional's rendered branch switches live as bound state changes", () => {
-        const filePath = writeDoc("conditional.md", [
+        const filePath = writeDoc("conditional.nfox", [
             "---",
             "model:",
             "  presses: 0",
@@ -443,7 +443,7 @@ describe("runCli - the clock", () => {
     test("an @on tick handler starts a frame loop that advances frame/time and re-renders", (t) => {
         t.mock.timers.enable({ apis: ["setInterval"] });
 
-        const filePath = writeDoc("clock.md", [
+        const filePath = writeDoc("clock.nfox", [
             "frame {frame}, {time}ms",
             "",
             "@on tick",
@@ -463,7 +463,7 @@ describe("runCli - the clock", () => {
     });
 
     test("@on open runs its statements exactly once before the first render", () => {
-        const filePath = writeDoc("open.md", [
+        const filePath = writeDoc("open.nfox", [
             "---",
             "model:",
             "  greeting: \"\"",
