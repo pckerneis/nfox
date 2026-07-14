@@ -70,7 +70,7 @@ export function runCli(filePath, { screen = createScreen() } = {}) {
     let layout = null;
     let scrollY = 0;
     let stateVersion = 0;
-    let focusPos = 0; // index into layout.focusables, cycled by Tab
+    let focusPos = 0; // index into layout.focusables, cycled by Tab; null when focus has been reset
     const scrollX = {}; // blockIndex -> horizontal offset, for overflowing code blocks
     let tickTimer = null;
 
@@ -83,7 +83,8 @@ export function runCli(filePath, { screen = createScreen() } = {}) {
     }
 
     function entryAt(focusables) {
-        return focusables.length ? focusables[focusPos % focusables.length] : null;
+        if (focusPos === null || !focusables.length) return null;
+        return focusables[focusPos % focusables.length];
     }
 
     function focusFor(focusables) {
@@ -97,9 +98,78 @@ export function runCli(filePath, { screen = createScreen() } = {}) {
         return entryAt(layout ? layout.focusables : []);
     }
 
+    // A block is "visible" when any of its lines fall within the current
+    // vertical viewport [scrollY, scrollY + rows) — partial overlap counts.
+    function isBlockVisible(block, rows) {
+        return !!block && block.firstLine < scrollY + rows && block.lastLine >= scrollY;
+    }
+
+    // Landing spot for Tab/Shift-Tab when focus had been reset: prefer the
+    // first (Tab) or last (Shift-Tab) focusable that's *currently on screen*
+    // — top-left-most / bottom-right-most among what the user can actually
+    // see — rather than the first/last in the whole document. If nothing
+    // focusable is on screen at all, fall back to the nearest one in the
+    // direction of travel (wrapping to the opposite end of the document if
+    // the viewport is past every focusable), and let scrollToFocused bring
+    // it into view.
+    function resetJumpTarget(entries, direction, rows) {
+        const visibleIndexes = entries
+            .map((entry, index) => (isBlockVisible(layout.blocks[entry.blockIndex], rows) ? index : -1))
+            .filter(index => index !== -1);
+
+        if (visibleIndexes.length) return direction > 0 ? visibleIndexes[0] : visibleIndexes[visibleIndexes.length - 1];
+
+        if (direction > 0) {
+            const next = entries.findIndex(entry => layout.blocks[entry.blockIndex].firstLine >= scrollY + rows);
+            return next === -1 ? 0 : next;
+        }
+
+        for (let i = entries.length - 1; i >= 0; i--) {
+            if (layout.blocks[entries[i].blockIndex].lastLine < scrollY) return i;
+        }
+        return entries.length - 1;
+    }
+
     function cycleFocus(direction) {
-        const entries = layout ? layout.focusables : [];
-        if (entries.length) focusPos = (focusPos + direction + entries.length) % entries.length;
+        ensureLayout();
+        const entries = layout.focusables;
+        if (!entries.length) return;
+
+        const { rows } = screen.size();
+        focusPos = focusPos === null
+            ? resetJumpTarget(entries, direction, rows)
+            : (focusPos + direction + entries.length) % entries.length;
+        scrollToFocused();
+    }
+
+    // Keeps the just-focused widget on screen: scrolls up if it starts
+    // above the viewport, down if it ends below. Rebuilds the layout first
+    // since block line ranges are only valid for the current focusPos.
+    function scrollToFocused() {
+        ensureLayout();
+        const entry = entryAt(layout.focusables);
+        if (!entry) return;
+
+        const block = layout.blocks[entry.blockIndex];
+        if (!block) return;
+
+        const { rows } = screen.size();
+        if (block.firstLine < scrollY) scrollY = block.firstLine;
+        else if (block.lastLine >= scrollY + rows) scrollY = Math.max(0, block.lastLine - rows + 1);
+    }
+
+    // Called whenever scrolling or a resize may have moved the currently
+    // focused widget off screen without the user having navigated focus
+    // themselves — in that case focus is reset (cleared) rather than left
+    // highlighting something the user can no longer see.
+    function resetFocusIfOutOfView() {
+        if (focusPos === null || !layout) return;
+
+        const entry = entryAt(layout.focusables);
+        if (!entry) return;
+
+        const { rows } = screen.size();
+        if (!isBlockVisible(layout.blocks[entry.blockIndex], rows)) focusPos = null;
     }
 
     function clampHorizontalState() {
@@ -163,6 +233,7 @@ export function runCli(filePath, { screen = createScreen() } = {}) {
         const { rows } = screen.size();
 
         scrollY = clampScroll({ contentSize: layout.height, viewportSize: rows, offset: scrollY });
+        resetFocusIfOutOfView();
         const verticalBar = computeScrollbar({ contentSize: layout.height, viewportSize: rows, offset: scrollY });
         const verticalThumb = renderVerticalScrollbar(verticalBar);
 

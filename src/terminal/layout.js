@@ -36,14 +36,14 @@ const { GRAY, ACCENT, RESET, BOLD, ITALIC } = styles;
 // the focused input/action is highlighted in place — nothing about *finding*
 // them needs a second pass over the tree.
 
-function collectFocusables(children, focusables) {
+function collectFocusables(children, focusables, blockIndex) {
     for (const child of children) {
         if (child.type === "input")
-            focusables.push({ type: "input", name: child.name });
+            focusables.push({ type: "input", name: child.name, blockIndex });
         else if (child.type === "action")
-            focusables.push({ type: "action", id: child.id, label: child.label });
+            focusables.push({ type: "action", id: child.id, label: child.label, blockIndex });
         else if (child.children)
-            collectFocusables(child.children, focusables);
+            collectFocusables(child.children, focusables, blockIndex);
     }
 }
 
@@ -76,21 +76,21 @@ function layoutCodeBlock(node) {
 
 // Lists get their own hanging indent (the "- "/"  " prefix), independent of
 // any enclosing quote marker, which is applied uniformly afterwards by emit().
-function layoutList(node, width, state, focus, focusables) {
+function layoutList(node, width, state, focus, focusables, blockIndex) {
     const marker = "- ";
     const bodyWidth = Math.max(1, width - marker.length);
 
     return node.items.flatMap(item => {
-        collectFocusables(item.children, focusables);
+        collectFocusables(item.children, focusables, blockIndex);
         return wrapToLines(renderInlineAnsi(item.children, state, focus), bodyWidth).map((line, i) => ({
             text: (i === 0 ? marker : " ".repeat(marker.length)) + line
         }));
     });
 }
 
-function layoutTable(node, state, focus, focusables) {
-    node.header.forEach(cell => collectFocusables(cell.children, focusables));
-    node.rows.forEach(row => row.forEach(cell => collectFocusables(cell.children, focusables)));
+function layoutTable(node, state, focus, focusables, blockIndex) {
+    node.header.forEach(cell => collectFocusables(cell.children, focusables, blockIndex));
+    node.rows.forEach(row => row.forEach(cell => collectFocusables(cell.children, focusables, blockIndex)));
     return renderTableRows(node, state, focus).map(text => ({ text }));
 }
 
@@ -175,22 +175,23 @@ export function buildLayout(ast, width, state = {}, focus = {}) {
             return;
         }
 
+        const blockIndex = blocks.length;
+
         if (node.type === "heading" || node.type === "paragraph")
-            collectFocusables(node.children, focusables);
+            collectFocusables(node.children, focusables, blockIndex);
 
         const plainLines =
             node.type === "heading" ? layoutHeading(node, innerWidth, state, focus) :
             node.type === "paragraph" ? layoutParagraph(node, innerWidth, state, focus) :
             node.type === "hr" ? layoutHr(innerWidth) :
-            node.type === "list" ? layoutList(node, innerWidth, state, focus, focusables) :
-            node.type === "table" ? layoutTable(node, state, focus, focusables) :
+            node.type === "list" ? layoutList(node, innerWidth, state, focus, focusables, blockIndex) :
+            node.type === "table" ? layoutTable(node, state, focus, focusables, blockIndex) :
             node.type === "canvas" ? layoutCanvas(node, state) :
             null;
 
         if (!plainLines)
             throw new Error(`Unknown node type: ${node.type}`);
 
-        const blockIndex = blocks.length;
         blocks.push({ type: "text" });
         plainLines.forEach(line => {
             lines.push({ text: coloredMarker + line.text });
@@ -199,6 +200,27 @@ export function buildLayout(ast, width, state = {}, focus = {}) {
     }
 
     emitSiblings(ast.children, width, "");
+
+    // Each focusable references the block it lives in (`blockIndex`); the
+    // CLI runtime needs the *line* range that block occupies to decide
+    // whether a focused widget is currently scrolled into view, so derive
+    // it once here from `lineBlocks` rather than tracking it as lines are
+    // emitted (separator lines carry a synthetic blockIndex of -1 and are
+    // skipped).
+    blocks.forEach(block => {
+        block.firstLine = 0;
+        block.lastLine = 0;
+    });
+    const sawBlock = new Set();
+    lineBlocks.forEach((blockIndex, i) => {
+        if (blockIndex < 0) return;
+        const block = blocks[blockIndex];
+        if (!sawBlock.has(blockIndex)) {
+            block.firstLine = i;
+            sawBlock.add(blockIndex);
+        }
+        block.lastLine = i;
+    });
 
     return { blocks, lines, lineBlocks, focusables, height: lines.length };
 }

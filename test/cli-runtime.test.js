@@ -29,22 +29,25 @@ function writeDoc(name, text) {
 
 function createFakeScreen({ columns = 40, rows = 20 } = {}) {
     const keyListeners = [];
+    const resizeListeners = [];
+    let size = { columns, rows };
     let lastDrawLines = null;
 
     const screen = {
         isInteractive: () => true,
-        size: () => ({ columns, rows }),
+        size: () => size,
         open: () => {},
         close: () => {},
         draw: lines => { lastDrawLines = lines; },
         onKey: fn => { keyListeners.push(fn); },
-        onResize: () => {}
+        onResize: fn => { resizeListeners.push(fn); }
     };
 
     return {
         screen,
         pressKey: key => keyListeners.forEach(fn => fn(key)),
         pressText: text => { for (const ch of text) keyListeners.forEach(fn => fn(ch)); },
+        resize: next => { size = { ...size, ...next }; resizeListeners.forEach(fn => fn()); },
         visibleText: () => lastDrawLines.map(line => line.replace(/\x1b\[[0-9;]*m/g, "")).join("\n"),
         rawText: () => lastDrawLines.join("\n")
     };
@@ -104,6 +107,175 @@ describe("runCli - actions", () => {
         fake.pressKey("tab");
         fake.pressKey("enter");
         assert.match(fake.visibleText(), /^2 /m);
+    });
+
+});
+
+describe("runCli - focus and viewport", () => {
+
+    test("scrolling the focused element out of view resets focus, so Enter no longer activates it", () => {
+        const filler = Array.from({ length: 20 }, (_, i) => `filler ${i}`).join("\n\n");
+        const filePath = writeDoc("scroll-reset.md", [
+            "---",
+            "model:",
+            "  presses: 0",
+            "---",
+            "[action:demo|press me] Presses: {presses}",
+            "",
+            filler,
+            "",
+            "@on action:demo",
+            "presses += 1",
+            "@end"
+        ].join("\n"));
+
+        const fake = createFakeScreen({ rows: 5 });
+        runCli(filePath, { screen: fake.screen });
+
+        // focused by default: the button's reverse-video highlight is on screen
+        assert.match(fake.rawText(), /\x1b\[7m/);
+
+        fake.pressKey("end");
+        assert.doesNotMatch(fake.rawText(), /\x1b\[7m/); // scrolled away -> focus reset
+
+        fake.pressKey("enter"); // nothing focused, so this must not fire the handler
+        fake.pressKey("home");
+        assert.match(fake.visibleText(), /Presses: 0/);
+    });
+
+    test("resizing the viewport so the focused element no longer fits resets focus", () => {
+        const filler = n => Array.from({ length: n }, (_, i) => `filler ${i}`).join("\n\n");
+        const filePath = writeDoc("resize-reset.md", [
+            "---",
+            "model:",
+            "  presses: 0",
+            "---",
+            filler(4),
+            "",
+            "[action:demo|press me] Presses: {presses}",
+            "",
+            filler(6),
+            "",
+            "@on action:demo",
+            "presses += 1",
+            "@end"
+        ].join("\n"));
+
+        // The button sits on line 8. With rows=10, scrolling down 6 lines
+        // still keeps it (barely) on screen: window [6, 16).
+        const fake = createFakeScreen({ rows: 10 });
+        runCli(filePath, { screen: fake.screen });
+
+        for (let i = 0; i < 6; i++) fake.pressKey("down");
+        assert.match(fake.rawText(), /\x1b\[7m/);
+
+        fake.resize({ rows: 2 }); // window shrinks to [6, 8) -> the button (line 8) falls out of view
+        assert.doesNotMatch(fake.rawText(), /\x1b\[7m/);
+
+        fake.pressKey("enter"); // nothing focused, so this must not fire the handler
+
+        fake.resize({ rows: 10 }); // grow back so the button (and its state) is visible again
+        assert.doesNotMatch(fake.rawText(), /\x1b\[7m/); // still not refocused merely by resizing
+        assert.match(fake.visibleText(), /Presses: 0/);
+    });
+
+    test("after a reset, Tab/Shift-Tab jump to the first/last focusable that's currently visible (not the document's first/last)", () => {
+        const filler = i => `filler ${i}`;
+        const filePath = writeDoc("visible-jump.md", [
+            "---",
+            "model:",
+            "  lastFired: \"\"",
+            "---",
+            "Last: {lastFired}",
+            "",
+            "[action:a0|a0]",
+            "",
+            filler(0),
+            "",
+            "[action:a1|a1]",
+            "",
+            filler(1),
+            "",
+            "[action:a2|a2]",
+            "",
+            filler(2),
+            "",
+            "[action:a3|a3]",
+            "",
+            filler(3),
+            "",
+            "[action:a4|a4]",
+            "",
+            filler(4),
+            "",
+            "@on action:a0",
+            "lastFired = \"a0\"",
+            "@end",
+            "@on action:a1",
+            "lastFired = \"a1\"",
+            "@end",
+            "@on action:a2",
+            "lastFired = \"a2\"",
+            "@end",
+            "@on action:a3",
+            "lastFired = \"a3\"",
+            "@end",
+            "@on action:a4",
+            "lastFired = \"a4\"",
+            "@end"
+        ].join("\n"));
+
+        // Document layout puts one focusable action every other line (each
+        // paragraph is separated by a blank line): a0 at line 2, a1 at 6,
+        // a2 at 10, a3 at 14, a4 at 18. A 5-row viewport scrolled to line 10
+        // shows exactly a2 and a3 — not a0, a1, or a4.
+        const fake = createFakeScreen({ rows: 5 });
+        runCli(filePath, { screen: fake.screen });
+
+        fake.pressKey("pagedown");
+        fake.pressKey("pagedown");
+        assert.doesNotMatch(fake.rawText(), /\x1b\[7m/); // a0 scrolled away -> focus reset
+        assert.match(fake.visibleText(), /a2/);
+        assert.match(fake.visibleText(), /a3/);
+        assert.doesNotMatch(fake.visibleText(), /a1/);
+        assert.doesNotMatch(fake.visibleText(), /a4/);
+
+        fake.pressKey("tab"); // should land on a2 (top-most visible), not a0
+        fake.pressKey("enter");
+        fake.pressKey("home");
+        assert.match(fake.visibleText(), /Last: a2/);
+
+        // scroll back to the same a2/a3 window; Home scrolled a2 out of view,
+        // which resets focus again on its own
+        fake.pressKey("pagedown");
+        fake.pressKey("pagedown");
+        assert.doesNotMatch(fake.rawText(), /\x1b\[7m/);
+
+        fake.pressKey("shift-tab"); // should land on a3 (bottom-most visible), not a4
+        fake.pressKey("enter");
+        fake.pressKey("home");
+        assert.match(fake.visibleText(), /Last: a3/);
+    });
+
+    test("Tab auto-scrolls to keep the newly focused element visible", () => {
+        const filler = Array.from({ length: 10 }, (_, i) => `filler ${i}`).join("\n\n");
+        const filePath = writeDoc("tab-autoscroll.md", [
+            "[action:more|add] top button",
+            "",
+            filler,
+            "",
+            "[action:fewer|remove] bottom button"
+        ].join("\n"));
+
+        const fake = createFakeScreen({ rows: 3 });
+        runCli(filePath, { screen: fake.screen });
+
+        assert.match(fake.visibleText(), /top button/);
+        assert.doesNotMatch(fake.visibleText(), /bottom button/);
+
+        fake.pressKey("tab");
+
+        assert.match(fake.visibleText(), /bottom button/);
     });
 
 });

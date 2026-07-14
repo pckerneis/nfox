@@ -251,13 +251,13 @@ describe("buildLayout - focusables", () => {
         const ast = doc([paragraph("")]);
         ast.children[0].children = [{ type: "text", text: "Name: " }, { type: "input", name: "username" }];
         const layout = buildLayout(ast, 80);
-        assert.deepEqual(layout.focusables, [{ type: "input", name: "username" }]);
+        assert.deepEqual(layout.focusables, [{ type: "input", name: "username", blockIndex: 0 }]);
     });
 
     test("collects an action button", () => {
         const ast = doc([{ type: "paragraph", children: [{ type: "action", id: "demo", label: "press me" }] }]);
         const layout = buildLayout(ast, 80);
-        assert.deepEqual(layout.focusables, [{ type: "action", id: "demo", label: "press me" }]);
+        assert.deepEqual(layout.focusables, [{ type: "action", id: "demo", label: "press me", blockIndex: 0 }]);
     });
 
     test("collects a scrollable code block, but not a code block that fits", () => {
@@ -274,8 +274,8 @@ describe("buildLayout - focusables", () => {
         ]);
         const layout = buildLayout(ast, 80);
         assert.deepEqual(layout.focusables, [
-            { type: "action", id: "more", label: "add" },
-            { type: "input", name: "x" }
+            { type: "action", id: "more", label: "add", blockIndex: 0 },
+            { type: "input", name: "x", blockIndex: 1 }
         ]);
     });
 
