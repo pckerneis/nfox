@@ -58,6 +58,37 @@ describe("parseDocument - block parsing", () => {
         assert.deepEqual(ast.children[0], { type: "codeBlock", text: "unterminated" });
     });
 
+    test("parses a quote", () => {
+        const ast = parseDocument("> Hello world");
+        assert.deepEqual(ast.children[0], {
+            type: "quote",
+            children: [{ type: "text", text: "Hello world" }]
+        });
+    });
+
+    test("trims whitespace after the quote marker", () => {
+        const ast = parseDocument(">    Padded   ");
+        assert.equal(ast.children[0].children[0].text, "Padded");
+    });
+
+    test("parses inline formatting within a quote", () => {
+        const ast = parseDocument("> *em* **strong** `code`");
+        assert.deepEqual(ast.children[0].children, [
+            { type: "emphasis", children: [{ type: "text", text: "em" }] },
+            { type: "text", text: " " },
+            { type: "strong", children: [{ type: "text", text: "strong" }] },
+            { type: "text", text: " " },
+            { type: "inlineCode", text: "code" }
+        ]);
+    });
+
+    test("paragraph stops at a quote", () => {
+        const ast = parseDocument("Para text\n> Quoted");
+        assert.equal(ast.children.length, 2);
+        assert.equal(ast.children[0].type, "paragraph");
+        assert.equal(ast.children[1].type, "quote");
+    });
+
     test("parses a paragraph as plain text", () => {
         const ast = parseDocument("Just some text.");
         assert.deepEqual(ast.children[0], {

@@ -129,7 +129,8 @@ const ParagraphParser = {
                 line.trim() === "" ||
                 line.startsWith("# ") ||
                 line.startsWith("```") ||
-                line.trim() === "---"
+                line.trim() === "---" ||
+                line.startsWith("> ")
             )
                 break;
 
