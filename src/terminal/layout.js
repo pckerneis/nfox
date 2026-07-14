@@ -5,16 +5,25 @@ const { GRAY, ACCENT, RESET, BOLD, ITALIC } = styles;
 
 // A layout turns a document AST into a flat, screen-agnostic array of lines
 // plus block metadata (where each block starts/ends, and — for blocks that
-// can overflow horizontally, currently only code blocks — how wide their
-// content actually is). It knows nothing about a real terminal: no size
-// queries, no cursor moves, no raw mode. That split is what lets scrolling
-// math (viewport.js) and layout be unit-tested without a TTY, and lets a
-// future DOM host reuse the same block model instead of this line grid.
+// can overflow horizontally, currently code blocks, including ones nested
+// inside a quote — how wide their content actually is). It knows nothing
+// about a real terminal: no size queries, no cursor moves, no raw mode. That
+// split is what lets scrolling math (viewport.js) and layout be unit-tested
+// without a TTY, and lets a future DOM host reuse the same block model
+// instead of this line grid.
 //
 // Every produced line is self-contained w.r.t. ANSI state (its own opening
 // codes + trailing RESET), because lines are displayed independently once
 // scrolling clips out a window of them — they're never guaranteed to be
 // printed as one contiguous block starting from column/row zero.
+//
+// `blocks` is flat and in document order, depth-first: a quote contributes
+// no entry of its own (it has no scrollable content), but each of its
+// children — including a nested quote's own children — gets a real entry at
+// the point it's encountered, exactly like a top-level block. That's what
+// lets Tab-focus and horizontal scroll reach a code block nested inside a
+// quote: it's just another entry in the same flat array, with its own
+// `viewportWidth` (the width left over after the enclosing quote markers).
 
 function layoutHeading(node, width) {
     const wrapped = wrapToLines(renderInlineAnsi(node.children), width);
@@ -27,56 +36,20 @@ function layoutParagraph(node, width) {
     return wrapToLines(renderInlineAnsi(node.children), width).map(text => ({ text }));
 }
 
-function layoutQuote(node, width) {
-    const wrapped = wrapToLines(renderInlineAnsi(node.children), Math.max(1, width - 2));
-    return wrapped.map(line => ({ text: GRAY + ITALIC + "> " + line + RESET }));
-}
-
 function layoutHr(width) {
     return [{ text: GRAY + "─".repeat(width) + RESET }];
 }
 
 function layoutCodeBlock(node) {
-    const fence = { text: ACCENT + "```" + RESET, raw: "```" };
     const rawLines = [
         "```",
         ...node.text.split("\n"),
         "```"
     ];
-    const lines = rawLines.map(raw => raw === "```"
-        ? fence
-        : { text: ACCENT + raw + RESET, raw });
-
+    const lines = rawLines.map(raw => ({ text: ACCENT + raw + RESET }));
     const contentWidth = Math.max(...rawLines.map(visibleLength));
 
     return { lines, contentWidth };
-}
-
-const HORIZONTAL_SCROLLBAR_PLACEHOLDER = Symbol("horizontalScrollbar");
-
-function layoutBlock(node, width) {
-    switch (node.type) {
-        case "heading":
-            return { type: "text", lines: layoutHeading(node, width) };
-        case "paragraph":
-            return { type: "text", lines: layoutParagraph(node, width) };
-        case "quote":
-            return { type: "text", lines: layoutQuote(node, width) };
-        case "hr":
-            return { type: "text", lines: layoutHr(width) };
-        case "codeBlock": {
-            const { lines, contentWidth } = layoutCodeBlock(node);
-            const scrollable = contentWidth > width;
-            return {
-                type: "code",
-                contentWidth,
-                scrollable,
-                lines: scrollable ? [...lines, HORIZONTAL_SCROLLBAR_PLACEHOLDER] : lines
-            };
-        }
-        default:
-            throw new Error(`Unknown node type: ${node.type}`);
-    }
 }
 
 // Builds the full layout for a given viewport width. Rebuild on resize —
@@ -84,21 +57,70 @@ function layoutBlock(node, width) {
 // incremental update than recomputing this (cheap: it's plain string work,
 // no I/O).
 export function buildLayout(ast, width) {
-    const blocks = ast.children.map(node => layoutBlock(node, width));
-
+    const blocks = [];
     const lines = [];
     const lineBlocks = [];
 
-    blocks.forEach((block, blockIndex) => {
-        if (blockIndex > 0) {
+    // `marker` is the plain (uncolored) "> " run accumulated from enclosing
+    // quotes. It's colored once per line here rather than once per quote
+    // level, so a nested quote's own RESET can never clear an ancestor
+    // quote's styling for the rest of that line.
+    function emit(node, innerWidth, marker) {
+        if (node.type === "quote") {
+            const quoteInnerWidth = Math.max(1, innerWidth - 2);
+            const childMarker = marker + "> ";
+            node.children.forEach((child, i) => {
+                if (i > 0) {
+                    lines.push({ text: GRAY + ITALIC + childMarker + RESET });
+                    lineBlocks.push(-1);
+                }
+                emit(child, quoteInnerWidth, childMarker);
+            });
+            return;
+        }
+
+        const coloredMarker = marker ? GRAY + ITALIC + marker + RESET : "";
+
+        if (node.type === "codeBlock") {
+            const { lines: codeLines, contentWidth } = layoutCodeBlock(node);
+            const scrollable = contentWidth > innerWidth;
+            const blockIndex = blocks.length;
+            blocks.push({ type: "code", contentWidth, scrollable, viewportWidth: innerWidth });
+
+            codeLines.forEach(line => {
+                lines.push({ prefix: coloredMarker, text: line.text });
+                lineBlocks.push(blockIndex);
+            });
+            if (scrollable) {
+                lines.push({ text: "", horizontalScrollbarFor: blockIndex, prefix: coloredMarker });
+                lineBlocks.push(blockIndex);
+            }
+            return;
+        }
+
+        const plainLines =
+            node.type === "heading" ? layoutHeading(node, innerWidth) :
+            node.type === "paragraph" ? layoutParagraph(node, innerWidth) :
+            node.type === "hr" ? layoutHr(innerWidth) :
+            null;
+
+        if (!plainLines)
+            throw new Error(`Unknown node type: ${node.type}`);
+
+        const blockIndex = blocks.length;
+        blocks.push({ type: "text" });
+        plainLines.forEach(line => {
+            lines.push({ text: coloredMarker + line.text });
+            lineBlocks.push(blockIndex);
+        });
+    }
+
+    ast.children.forEach((node, i) => {
+        if (i > 0) {
             lines.push({ text: "" });
             lineBlocks.push(-1);
         }
-
-        block.lines.forEach(line => {
-            lines.push(line === HORIZONTAL_SCROLLBAR_PLACEHOLDER ? { text: "", horizontalScrollbarFor: blockIndex } : line);
-            lineBlocks.push(blockIndex);
-        });
+        emit(node, width, "");
     });
 
     return { blocks, lines, lineBlocks, height: lines.length };

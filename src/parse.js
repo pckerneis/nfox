@@ -94,18 +94,20 @@ const QuoteParser = {
     name: "quote",
 
     match(cursor) {
-        return cursor.peek().startsWith("> ");
+        return cursor.peek().startsWith(">");
     },
 
     parse(cursor) {
-        const lines = [];
+        const innerLines = [];
 
-        while (!cursor.eof() && cursor.peek().startsWith("> "))
-            lines.push(cursor.next().slice(2).trim());
+        while (!cursor.eof() && cursor.peek().startsWith(">")) {
+            const rest = cursor.next().slice(1);
+            innerLines.push(rest.startsWith(" ") ? rest.slice(1) : rest);
+        }
 
         return {
             type: "quote",
-            children: parseInline(lines.join(" "))
+            children: parseBlocks(new Cursor(innerLines.join("\n")))
         };
     }
 
@@ -132,7 +134,7 @@ const ParagraphParser = {
                 line.startsWith("# ") ||
                 line.startsWith("```") ||
                 line.trim() === "---" ||
-                line.startsWith("> ")
+                line.startsWith(">")
             )
                 break;
 
@@ -309,9 +311,8 @@ const blockParsers = [
     ParagraphParser,
 ];
 
-export function parseDocument(text) {
+function parseBlocks(cursor) {
 
-    const cursor = new Cursor(text);
     const children = [];
 
     while (!cursor.eof()) {
@@ -329,8 +330,12 @@ export function parseDocument(text) {
         children.push(parser.parse(cursor));
     }
 
+    return children;
+}
+
+export function parseDocument(text) {
     return {
         type: "document",
-        children
+        children: parseBlocks(new Cursor(text))
     };
 }

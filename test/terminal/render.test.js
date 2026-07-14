@@ -90,7 +90,10 @@ describe("renderAsAnsi", () => {
     test("renders a quote in gray italic codes", () => {
         const ast = {
             type: "document",
-            children: [{ type: "quote", children: [{ type: "text", text: "Hello world" }] }]
+            children: [{
+                type: "quote",
+                children: [{ type: "paragraph", children: [{ type: "text", text: "Hello world" }] }]
+            }]
         };
         assert.equal(renderAsAnsi(ast), "\x1b[90m\x1b[3m> Hello world\x1b[0m");
     });
@@ -100,12 +103,48 @@ describe("renderAsAnsi", () => {
             type: "document",
             children: [{
                 type: "quote",
-                children: [{ type: "text", text: "one two three four five six seven eight" }]
+                children: [{
+                    type: "paragraph",
+                    children: [{ type: "text", text: "one two three four five six seven eight" }]
+                }]
             }]
         };
         const result = renderAsAnsi(ast, { width: 20 });
         const visibleLines = result.replace(/\x1b\[[0-9;]*m/g, "").split("\n");
         assert.deepEqual(visibleLines, ["> one two three four", "> five six seven", "> eight"]);
+    });
+
+    test("renders multiple paragraphs and a nested quote inside a quote", () => {
+        const ast = {
+            type: "document",
+            children: [{
+                type: "quote",
+                children: [
+                    { type: "paragraph", children: [{ type: "text", text: "first" }] },
+                    { type: "paragraph", children: [{ type: "text", text: "second" }] },
+                    {
+                        type: "quote",
+                        children: [{ type: "paragraph", children: [{ type: "text", text: "nested" }] }]
+                    }
+                ]
+            }]
+        };
+        const result = renderAsAnsi(ast, { width: 80 });
+        const visibleLines = result.replace(/\x1b\[[0-9;]*m/g, "").split("\n");
+        assert.deepEqual(visibleLines, ["> first", "> ", "> second", "> ", "> > nested"]);
+    });
+
+    test("renders a code block nested inside a quote with its own accent color", () => {
+        const ast = {
+            type: "document",
+            children: [{
+                type: "quote",
+                children: [{ type: "codeBlock", text: "const x = 1;" }]
+            }]
+        };
+        const result = renderAsAnsi(ast, { width: 80 });
+        const visibleLines = result.replace(/\x1b\[[0-9;]*m/g, "").split("\n");
+        assert.deepEqual(visibleLines, ["> ```", "> const x = 1;", "> ```"]);
     });
 
 });

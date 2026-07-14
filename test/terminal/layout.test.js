@@ -68,3 +68,80 @@ describe("buildLayout", () => {
     });
 
 });
+
+function paragraph(str) {
+    return { type: "paragraph", children: [text(str)] };
+}
+
+describe("buildLayout - quotes", () => {
+
+    test("prefixes every quoted line with a dimmed marker", () => {
+        const ast = doc([{ type: "quote", children: [paragraph("hello")] }]);
+        const layout = buildLayout(ast, 80);
+        assert.equal(layout.lines.length, 1);
+        assert.match(layout.lines[0].text, /^\x1b\[90m\x1b\[3m> \x1b\[0mhello$/);
+    });
+
+    test("separates multiple paragraphs within a quote with a marker-only blank line", () => {
+        const ast = doc([{
+            type: "quote",
+            children: [paragraph("first"), paragraph("second")]
+        }]);
+        const layout = buildLayout(ast, 80);
+        assert.equal(layout.lines.length, 3);
+        assert.match(layout.lines[1].text, /^\x1b\[90m\x1b\[3m> \x1b\[0m$/);
+        assert.equal(layout.lineBlocks[1], -1);
+    });
+
+    test("stacks markers for a nested quote", () => {
+        const ast = doc([{
+            type: "quote",
+            children: [{ type: "quote", children: [paragraph("inner")] }]
+        }]);
+        const layout = buildLayout(ast, 80);
+        assert.equal(layout.lines.length, 1);
+        assert.match(layout.lines[0].text, /^\x1b\[90m\x1b\[3m> > \x1b\[0minner$/);
+    });
+
+    test("gives a code block nested in a quote its own reduced viewport width", () => {
+        const ast = doc([{
+            type: "quote",
+            children: [{ type: "codeBlock", text: "const x = 1;" }]
+        }]);
+        const layout = buildLayout(ast, 20);
+        assert.equal(layout.blocks.length, 1);
+        assert.equal(layout.blocks[0].type, "code");
+        assert.equal(layout.blocks[0].viewportWidth, 18);
+        assert.equal(layout.blocks[0].scrollable, false);
+    });
+
+    test("marks a nested code block scrollable against its reduced width, and prefixes its lines", () => {
+        const ast = doc([{
+            type: "quote",
+            children: [{ type: "codeBlock", text: "x".repeat(30) }]
+        }]);
+        const layout = buildLayout(ast, 20);
+        assert.equal(layout.blocks[0].scrollable, true);
+        assert.equal(layout.blocks[0].viewportWidth, 18);
+
+        const codeLine = layout.lines.find(l => l.horizontalScrollbarFor === undefined && l.prefix !== undefined);
+        assert.ok(codeLine, "expected a code line carrying a quote prefix");
+        assert.match(codeLine.prefix, /^\x1b\[90m\x1b\[3m> \x1b\[0m$/);
+
+        const scrollbarLine = layout.lines.find(l => l.horizontalScrollbarFor === 0);
+        assert.ok(scrollbarLine, "expected a horizontalScrollbarFor line for the nested code block");
+        assert.match(scrollbarLine.prefix, /^\x1b\[90m\x1b\[3m> \x1b\[0m$/);
+    });
+
+    test("flattens blocks in document order, including ones nested inside a quote", () => {
+        const ast = doc([
+            paragraph("before"),
+            { type: "quote", children: [paragraph("quoted"), { type: "codeBlock", text: "code" }] },
+            paragraph("after")
+        ]);
+        const layout = buildLayout(ast, 80);
+        assert.equal(layout.blocks.length, 4);
+        assert.deepEqual(layout.blocks.map(b => b.type), ["text", "text", "code", "text"]);
+    });
+
+});

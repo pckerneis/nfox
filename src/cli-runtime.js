@@ -43,10 +43,10 @@ export function runCli(filePath, { screen = createScreen() } = {}) {
         }, []);
     }
 
-    function clampHorizontalState(width) {
+    function clampHorizontalState() {
         layout.blocks.forEach((block, i) => {
             if (block.scrollable) {
-                scrollX[i] = clampScroll({ contentSize: block.contentWidth, viewportSize: width, offset: scrollX[i] || 0 });
+                scrollX[i] = clampScroll({ contentSize: block.contentWidth, viewportSize: block.viewportWidth, offset: scrollX[i] || 0 });
             }
         });
     }
@@ -56,30 +56,38 @@ export function runCli(filePath, { screen = createScreen() } = {}) {
         if (!layout || layout.builtForWidth !== width) {
             layout = buildLayout(ast, width);
             layout.builtForWidth = width;
-            clampHorizontalState(width);
+            clampHorizontalState();
         }
         return width;
     }
 
-    function renderCodeScrollbarLine(blockIndex, width) {
+    // `blockIndex` may name a block nested inside a quote, whose usable
+    // width (block.viewportWidth) is narrower than the full document width —
+    // the scrollbar track must match that, not the outer viewport.
+    function renderCodeScrollbarLine(blockIndex) {
         const block = layout.blocks[blockIndex];
-        const bar = computeScrollbar({ contentSize: block.contentWidth, viewportSize: width, offset: scrollX[blockIndex] || 0 });
+        const bar = computeScrollbar({ contentSize: block.contentWidth, viewportSize: block.viewportWidth, offset: scrollX[blockIndex] || 0 });
         return styles.GRAY + (renderHorizontalScrollbar(bar) || "") + styles.RESET;
     }
 
-    function renderLine(lineIndex, width) {
+    // A line's `prefix` (the quote-marker gutter it's nested under, if any)
+    // is never clipped — only the scrollable content after it moves when
+    // scrolling horizontally.
+    function renderLine(lineIndex) {
         const line = layout.lines[lineIndex];
         if (!line) return "";
 
+        const prefix = line.prefix || "";
+
         if (line.horizontalScrollbarFor !== undefined) {
-            return renderCodeScrollbarLine(line.horizontalScrollbarFor, width);
+            return prefix + renderCodeScrollbarLine(line.horizontalScrollbarFor);
         }
 
-        const block = layout.blocks[layout.lineBlocks[lineIndex]];
         const blockIndex = layout.lineBlocks[lineIndex];
+        const block = layout.blocks[blockIndex];
         return block && block.scrollable
-            ? clip(line.text, scrollX[blockIndex] || 0, width)
-            : line.text;
+            ? prefix + clip(line.text, scrollX[blockIndex] || 0, block.viewportWidth)
+            : prefix + line.text;
     }
 
     function render() {
@@ -92,7 +100,7 @@ export function runCli(filePath, { screen = createScreen() } = {}) {
 
         const outputLines = [];
         for (let row = 0; row < rows; row++) {
-            const text = renderLine(scrollY + row, width);
+            const text = renderLine(scrollY + row);
             const padding = " ".repeat(Math.max(0, width - visibleLength(text)));
             const gutter = verticalThumb ? verticalThumb[row] : " ";
             outputLines.push(text + padding + gutter);
@@ -115,11 +123,11 @@ export function runCli(filePath, { screen = createScreen() } = {}) {
         const blockIndex = focusedBlockIndex();
         if (blockIndex === null) return;
 
-        const width = ensureLayout();
+        ensureLayout();
         const block = layout.blocks[blockIndex];
         scrollX[blockIndex] = clampScroll({
             contentSize: block.contentWidth,
-            viewportSize: width,
+            viewportSize: block.viewportWidth,
             offset: (scrollX[blockIndex] || 0) + delta
         });
     }

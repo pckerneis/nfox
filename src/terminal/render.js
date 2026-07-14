@@ -36,7 +36,11 @@ export function renderAsAnsi(ast, options = {}) {
         return wrapToLines(text, width, currentIndent).join("\n");
     }
 
-    function renderNode(node, currentIndent) {
+    // `inQuote` tracks whether an enclosing quote already owns the
+    // GRAY+ITALIC wrap for this line, so a nested quote contributes only its
+    // own "> " marker instead of re-wrapping (which would emit a RESET that
+    // prematurely clears the outer quote's styling for later siblings).
+    function renderNode(node, currentIndent, inQuote = false) {
         switch (node.type) {
             case "document":
                 return node.children.map(child => renderNode(child, currentIndent)).join("\n\n");
@@ -50,15 +54,21 @@ export function renderAsAnsi(ast, options = {}) {
             case "strong":
             case "inlineCode":
                 return renderInlineNodeAnsi(node);
-            case "codeBlock":
+            case "codeBlock": {
+                const fenceIndent = " ".repeat(currentIndent);
                 const wrappedCodeBlock = wrapCodeLines(node.text, width, currentIndent).join("\n");
-                return ACCENT + "```\n" + wrappedCodeBlock + "\n```" + RESET;
-            case "quote":
-                const quoteLines = wrapText(renderInlineAnsi(node.children), currentIndent + 2).split("\n");
-                const quoteContent = quoteLines.map(line => line.slice(0, currentIndent) + "> " + line.slice(currentIndent + 2)).join("\n");
-                return GRAY + ITALIC + quoteContent + RESET;
+                return fenceIndent + ACCENT + "```\n" + wrappedCodeBlock + "\n" + fenceIndent + "```" + RESET;
+            }
+            case "quote": {
+                const childIndent = currentIndent + 2;
+                const childContent = node.children.map(child => renderNode(child, childIndent, true)).join("\n\n");
+                const body = childContent.split("\n")
+                    .map(line => line.slice(0, currentIndent) + "> " + line.slice(childIndent))
+                    .join("\n");
+                return inQuote ? body : GRAY + ITALIC + body + RESET;
+            }
             case "hr":
-                return GRAY + "---" + RESET;
+                return " ".repeat(currentIndent) + GRAY + "---" + RESET;
             default:
                 throw new Error(`Unknown node type: ${node.type}`);
         }

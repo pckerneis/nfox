@@ -58,35 +58,65 @@ describe("parseDocument - block parsing", () => {
         assert.deepEqual(ast.children[0], { type: "codeBlock", text: "unterminated" });
     });
 
-    test("parses a quote", () => {
+    test("parses a quote, wrapping its content in a paragraph", () => {
         const ast = parseDocument("> Hello world");
         assert.deepEqual(ast.children[0], {
             type: "quote",
-            children: [{ type: "text", text: "Hello world" }]
+            children: [{
+                type: "paragraph",
+                children: [{ type: "text", text: "Hello world" }]
+            }]
         });
     });
 
-    test("joins consecutive quote lines with a space into a single block", () => {
+    test("joins consecutive quote lines with a space into a single paragraph", () => {
         const ast = parseDocument("> Line one\n> Line two");
         assert.equal(ast.children.length, 1);
         assert.equal(ast.children[0].type, "quote");
-        assert.equal(ast.children[0].children[0].text, "Line one Line two");
+        assert.equal(ast.children[0].children.length, 1);
+        assert.equal(ast.children[0].children[0].type, "paragraph");
+        assert.equal(ast.children[0].children[0].children[0].text, "Line one Line two");
     });
 
-    test("trims whitespace after the quote marker", () => {
-        const ast = parseDocument(">    Padded   ");
-        assert.equal(ast.children[0].children[0].text, "Padded");
+    test("strips a single space after the quote marker", () => {
+        const ast = parseDocument(">  Padded");
+        assert.equal(ast.children[0].children[0].children[0].text, " Padded");
     });
 
     test("parses inline formatting within a quote", () => {
         const ast = parseDocument("> *em* **strong** `code`");
-        assert.deepEqual(ast.children[0].children, [
+        assert.deepEqual(ast.children[0].children[0].children, [
             { type: "emphasis", children: [{ type: "text", text: "em" }] },
             { type: "text", text: " " },
             { type: "strong", children: [{ type: "text", text: "strong" }] },
             { type: "text", text: " " },
             { type: "inlineCode", text: "code" }
         ]);
+    });
+
+    test("a blank quote line starts a new paragraph within the quote", () => {
+        const ast = parseDocument("> First para\n>\n> Second para");
+        assert.equal(ast.children.length, 1);
+        assert.equal(ast.children[0].type, "quote");
+        assert.deepEqual(ast.children[0].children.map(c => c.type), ["paragraph", "paragraph"]);
+        assert.equal(ast.children[0].children[0].children[0].text, "First para");
+        assert.equal(ast.children[0].children[1].children[0].text, "Second para");
+    });
+
+    test("parses a nested quote", () => {
+        const ast = parseDocument("> outer\n>> inner");
+        const quote = ast.children[0];
+        assert.equal(quote.type, "quote");
+        assert.equal(quote.children[0].type, "paragraph");
+        assert.equal(quote.children[1].type, "quote");
+        assert.equal(quote.children[1].children[0].type, "paragraph");
+        assert.equal(quote.children[1].children[0].children[0].text, "inner");
+    });
+
+    test("parses a code block nested inside a quote", () => {
+        const ast = parseDocument("> ```\n> code line\n> ```");
+        const quote = ast.children[0];
+        assert.deepEqual(quote.children, [{ type: "codeBlock", text: "code line" }]);
     });
 
     test("paragraph stops at a quote", () => {

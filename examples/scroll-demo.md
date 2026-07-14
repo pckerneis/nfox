@@ -23,6 +23,15 @@ proident, sunt in culpa qui officia deserunt mollit anim id est laborum.
 > A quote block wraps the same way a paragraph does, just indented and
 > dimmed, so it stays readable even once it spans several lines.
 
+> Quote blocks can also contain
+>
+> **multiple paragraphs**
+>
+>> as well as nested quotes
+> and code blocks:
+> ```
+> const hello = "123";
+> ```
 ---
 
 ## a wide code block
