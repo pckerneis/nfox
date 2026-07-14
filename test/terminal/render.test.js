@@ -155,6 +155,14 @@ describe("renderAsAnsi", () => {
         assert.equal(renderAsAnsi(ast), "\x1b[32mhi\x1b[0m");
     });
 
+    test("wraps a numeric colour tag in its raw 256-palette ANSI code", () => {
+        const ast = {
+            type: "document",
+            children: [{ type: "paragraph", children: [{ type: "colorBg", color: "208", children: [{ type: "text", text: "hi" }] }] }]
+        };
+        assert.equal(renderAsAnsi(ast), "\x1b[48;5;208mhi\x1b[0m");
+    });
+
     test("underlines a link, styled differently for internal vs external", () => {
         const internal = { type: "document", children: [{ type: "paragraph", children: [{ type: "link", url: "/", external: false, children: [{ type: "text", text: "home" }] }] }] };
         const external = { type: "document", children: [{ type: "paragraph", children: [{ type: "link", url: "https://x.test", external: true, children: [{ type: "text", text: "x" }] }] }] };

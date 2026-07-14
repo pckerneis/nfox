@@ -20,14 +20,23 @@ function baseColorIndex(name) {
     return { idx, bright };
 }
 
-// Named colours (the 8 ANSI colours, plus their `bright-` variants) — used by
-// the `[fg:name]`/`[bg:name]` inline tags.
+const RAW_CODE_PATTERN = /^\d+$/;
+
+// Named colours (the 8 ANSI colours, plus their `bright-` variants) or a raw
+// 256-palette index — used by the `[fg:name]`/`[fg:n]` (and `[bg:...]`)
+// inline tags, so `[bg:208]` reaches the same palette as `@canvas` cells.
 export function fgColor(name) {
+    if (RAW_CODE_PATTERN.test(name))
+        return fg256(Number(name));
+
     const { idx, bright } = baseColorIndex(name);
     return `\x1b[${(bright ? 90 : 30) + idx}m`;
 }
 
 export function bgColor(name) {
+    if (RAW_CODE_PATTERN.test(name))
+        return bg256(Number(name));
+
     const { idx, bright } = baseColorIndex(name);
     return `\x1b[${(bright ? 100 : 40) + idx}m`;
 }
