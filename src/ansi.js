@@ -5,6 +5,7 @@ export const styles = {
     BOLD: "\x1b[1m",
     ITALIC: "\x1b[3m",
     UNDERLINE: "\x1b[4m",
+    STRIKETHROUGH: "\x1b[9m",
     REVERSE: "\x1b[7m"
 };
 

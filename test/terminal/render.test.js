@@ -12,7 +12,7 @@ describe("renderAsAnsi", () => {
         assert.equal(renderAsAnsi(ast), "\x1b[1m# Title\x1b[0m");
     });
 
-    test("wraps emphasis, strong, and inline code in their own codes", () => {
+    test("wraps emphasis, strong, underline, strikethrough, and inline code in their own codes", () => {
         const ast = {
             type: "document",
             children: [{
@@ -22,13 +22,17 @@ describe("renderAsAnsi", () => {
                     { type: "text", text: " " },
                     { type: "strong", children: [{ type: "text", text: "strong" }] },
                     { type: "text", text: " " },
+                    { type: "underline", children: [{ type: "text", text: "under" }] },
+                    { type: "text", text: " " },
+                    { type: "strikethrough", children: [{ type: "text", text: "gone" }] },
+                    { type: "text", text: " " },
                     { type: "inlineCode", text: "code" }
                 ]
             }]
         };
         assert.equal(
             renderAsAnsi(ast),
-            "\x1b[3mem\x1b[0m \x1b[1mstrong\x1b[0m \x1b[36mcode\x1b[0m"
+            "\x1b[3mem\x1b[0m \x1b[1mstrong\x1b[0m \x1b[4munder\x1b[0m \x1b[9mgone\x1b[0m \x1b[36mcode\x1b[0m"
         );
     });
 

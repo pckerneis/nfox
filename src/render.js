@@ -21,6 +21,12 @@ export function renderAsHtml(ast, options = {}) {
             case "strong":
                 const strongContent = node.children.map(child => renderNode(child, currentIndent)).join("");
                 return `<strong>${strongContent}</strong>`;
+            case "underline":
+                const underlineContent = node.children.map(child => renderNode(child, currentIndent)).join("");
+                return `<u>${underlineContent}</u>`;
+            case "strikethrough":
+                const strikethroughContent = node.children.map(child => renderNode(child, currentIndent)).join("");
+                return `<s>${strikethroughContent}</s>`;
             case "inlineCode":
                 return `<code>${node.text}</code>`;
             case "lineBreak":

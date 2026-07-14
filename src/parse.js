@@ -493,6 +493,62 @@ const EmphasisParser = {
 
 };
 
+const UnderlineParser = {
+
+    name: "underline",
+
+    match(cursor) {
+        return cursor.peek() === "_";
+    },
+
+    parse(cursor) {
+
+        const end = cursor.text.indexOf("_", cursor.pos + 1);
+
+        if (end === -1)
+            throw new Error(`Missing closing _ at line ${cursor.lineAt(cursor.pos) + 1}, position ${cursor.pos}`);
+
+        const content = cursor.text.slice(cursor.pos + 1, end);
+        const contentLineMap = cursor.lineMap.slice(cursor.pos + 1, end);
+
+        cursor.pos = end + 1;
+
+        return {
+            type: "underline",
+            children: parseInline(content, contentLineMap)
+        };
+    }
+
+};
+
+const StrikethroughParser = {
+
+    name: "strikethrough",
+
+    match(cursor) {
+        return cursor.peek() === "~";
+    },
+
+    parse(cursor) {
+
+        const end = cursor.text.indexOf("~", cursor.pos + 1);
+
+        if (end === -1)
+            throw new Error(`Missing closing ~ at line ${cursor.lineAt(cursor.pos) + 1}, position ${cursor.pos}`);
+
+        const content = cursor.text.slice(cursor.pos + 1, end);
+        const contentLineMap = cursor.lineMap.slice(cursor.pos + 1, end);
+
+        cursor.pos = end + 1;
+
+        return {
+            type: "strikethrough",
+            children: parseInline(content, contentLineMap)
+        };
+    }
+
+};
+
 const EscapeParser = {
 
     name: "escape",
@@ -764,6 +820,8 @@ const specialInlineParsers = [
     LineBreakParser,
     StrongParser,
     EmphasisParser,
+    UnderlineParser,
+    StrikethroughParser,
     InlineCodeParser,
     ColorFgParser,
     ColorBgParser,

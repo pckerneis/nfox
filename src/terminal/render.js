@@ -1,7 +1,7 @@
 import { styles, wrapToLines, wrapCodeLines, visibleLength, fgColor, bgColor, fg256, bg256 } from "../ansi.js";
 import { evaluate } from "../expr.js";
 
-const { GRAY, ACCENT, RESET, BOLD, ITALIC, UNDERLINE, REVERSE } = styles;
+const { GRAY, ACCENT, RESET, BOLD, ITALIC, UNDERLINE, STRIKETHROUGH, REVERSE } = styles;
 
 // Renders a run of inline nodes to a single ANSI string, evaluating
 // `{expr}`/input/action content against `state`. `focus` (`{ input, action, link }`,
@@ -23,6 +23,10 @@ function renderInlineNodeAnsi(node, state, focus = {}) {
             return ITALIC + renderInlineAnsi(node.children, state, focus) + RESET;
         case "strong":
             return BOLD + renderInlineAnsi(node.children, state, focus) + RESET;
+        case "underline":
+            return UNDERLINE + renderInlineAnsi(node.children, state, focus) + RESET;
+        case "strikethrough":
+            return STRIKETHROUGH + renderInlineAnsi(node.children, state, focus) + RESET;
         case "inlineCode":
             return ACCENT + node.text + RESET;
         case "lineBreak":
@@ -137,6 +141,8 @@ export function renderAsAnsi(ast, options = {}) {
             case "text":
             case "emphasis":
             case "strong":
+            case "underline":
+            case "strikethrough":
             case "inlineCode":
             case "lineBreak":
             case "colorFg":

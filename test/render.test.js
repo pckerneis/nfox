@@ -40,7 +40,7 @@ describe("renderAsHtml", () => {
         assert.equal(renderAsHtml(ast), "<p>Line one<br />Line two</p>");
     });
 
-    test("renders emphasis, strong, and inline code", () => {
+    test("renders emphasis, strong, underline, strikethrough, and inline code", () => {
         const ast = {
             type: "document",
             children: [{
@@ -50,13 +50,17 @@ describe("renderAsHtml", () => {
                     { type: "text", text: " " },
                     { type: "strong", children: [{ type: "text", text: "strong" }] },
                     { type: "text", text: " " },
+                    { type: "underline", children: [{ type: "text", text: "under" }] },
+                    { type: "text", text: " " },
+                    { type: "strikethrough", children: [{ type: "text", text: "gone" }] },
+                    { type: "text", text: " " },
                     { type: "inlineCode", text: "code" }
                 ]
             }]
         };
         assert.equal(
             renderAsHtml(ast),
-            "<p><em>em</em> <strong>strong</strong> <code>code</code></p>"
+            "<p><em>em</em> <strong>strong</strong> <u>under</u> <s>gone</s> <code>code</code></p>"
         );
     });
 

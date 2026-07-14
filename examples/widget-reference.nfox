@@ -24,6 +24,16 @@ paragraph and starts the next block.
 Ending a line with two or more trailing spaces  
 inserts a line break without starting a new paragraph.
 
+## emphasis
+
+Wrap text in:
+- `*asterisks*` for *emphasis*
+- `**double asterisks**` for **strong** text
+- `_underscores_` for _underline_
+- `~tildes~` for ~strikethrough~.
+
+Escape a marker with a backslash (`\*`, `\_`, `\~`) to use it literally instead.
+
 ## lists
 
 - a list item starts with `- ` (or `* `)
@@ -125,8 +135,8 @@ box-drawing characters and the columns size themselves.
 
 | Name        | Type | Default | Description           |
 | ----------- | ---- | :-----: | --------------------- |
-| show_header | bool |  True   | Show the table header |
-| fixed_rows  | int  |    0    | Number of fixed rows  |
+| `show_header` | bool |  True   | Show the table header |
+| `fixed_rows`  | int  |    0    | Number of fixed rows  |
 
 Cells can hold `{expressions}` too — they recompute live:
 
