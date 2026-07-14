@@ -146,6 +146,7 @@ export function parseExpression(text) {
 
             if (token.value === "true") return { type: "bool", value: true };
             if (token.value === "false") return { type: "bool", value: false };
+            if (token.value === "null") return { type: "null" };
 
             if (atOp("(")) {
                 next();
@@ -180,8 +181,17 @@ const FUNCTIONS = {
     ceil: Math.ceil,
     round: Math.round,
     abs: Math.abs,
+    sqrt: Math.sqrt,
+    sin: Math.sin,
+    cos: Math.cos,
+    tan: Math.tan,
+    atan2: Math.atan2,
+    pow: Math.pow,
+    log: Math.log,
+    exp: Math.exp,
     min: (...args) => Math.min(...args),
-    max: (...args) => Math.max(...args)
+    max: (...args) => Math.max(...args),
+    charAt: (str, index) => String(str).charAt(index)
 };
 
 export function evaluate(node, state = {}) {
@@ -190,6 +200,9 @@ export function evaluate(node, state = {}) {
         case "str":
         case "bool":
             return node.value;
+
+        case "null":
+            return null;
 
         case "ident":
             if (!(node.name in state))

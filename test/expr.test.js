@@ -40,6 +40,10 @@ describe("parseExpression / evaluate - literals and identifiers", () => {
         assert.throws(() => evalExpr("nope", {}), /Unknown identifier "nope"/);
     });
 
+    test("evaluates null", () => {
+        assert.equal(evalExpr("null"), null);
+    });
+
 });
 
 describe("parseExpression / evaluate - arithmetic and precedence", () => {
@@ -114,6 +118,21 @@ describe("parseExpression / evaluate - function calls", () => {
     test("calls min and max with multiple arguments", () => {
         assert.equal(evalExpr("min(3, 1, 2)"), 1);
         assert.equal(evalExpr("max(3, 1, 2)"), 3);
+    });
+
+    test("calls trigonometric and other math builtins", () => {
+        assert.equal(evalExpr("sin(0)"), 0);
+        assert.equal(evalExpr("cos(0)"), 1);
+        assert.equal(evalExpr("tan(0)"), 0);
+        assert.equal(evalExpr("atan2(0, 1)"), 0);
+        assert.equal(evalExpr("sqrt(9)"), 3);
+        assert.equal(evalExpr("pow(2, 3)"), 8);
+        assert.equal(evalExpr("log(1)"), 0);
+        assert.equal(evalExpr("exp(0)"), 1);
+    });
+
+    test("charAt indexes into a string", () => {
+        assert.equal(evalExpr('charAt("abc", 1)'), "b");
     });
 
     test("evaluates a nested call with an expression argument", () => {
