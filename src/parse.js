@@ -226,6 +226,29 @@ const EmphasisParser = {
 
 };
 
+const EscapeParser = {
+
+    name: "escape",
+
+    match(cursor) {
+        return cursor.peek() === "\\";
+    },
+
+    parse(cursor) {
+
+        const hasNext = cursor.pos + 1 < cursor.text.length;
+        const text = hasNext ? cursor.text[cursor.pos + 1] : "\\";
+
+        cursor.pos += hasNext ? 2 : 1;
+
+        return {
+            type: "text",
+            text
+        };
+    }
+
+};
+
 const InlineCodeParser = {
 
     name: "inlineCode",
@@ -270,7 +293,8 @@ const TextParser = {
             if (
                 cursor.startsWith("**") ||
                 cursor.peek() === "*" ||
-                cursor.peek() === "`"
+                cursor.peek() === "`" ||
+                cursor.peek() === "\\"
             )
                 break;
 
@@ -286,6 +310,7 @@ const TextParser = {
 };
 
 const inlineParsers = [
+    EscapeParser,
     StrongParser,
     EmphasisParser,
     InlineCodeParser,

@@ -262,3 +262,73 @@ describe("parseDocument - inline parsing", () => {
     });
 
 });
+
+describe("parseDocument - escape sequences", () => {
+
+    test("escapes an asterisk so it does not start emphasis", () => {
+        const ast = parseDocument("\\*not emphasis\\*");
+        assert.deepEqual(ast.children[0].children, [
+            { type: "text", text: "*" },
+            { type: "text", text: "not emphasis" },
+            { type: "text", text: "*" }
+        ]);
+    });
+
+    test("escapes a double asterisk so it does not start strong", () => {
+        const ast = parseDocument("\\*\\*not strong\\*\\*");
+        assert.deepEqual(ast.children[0].children, [
+            { type: "text", text: "*" },
+            { type: "text", text: "*" },
+            { type: "text", text: "not strong" },
+            { type: "text", text: "*" },
+            { type: "text", text: "*" }
+        ]);
+    });
+
+    test("escapes a backtick so it does not start inline code", () => {
+        const ast = parseDocument("\\`not code\\`");
+        assert.deepEqual(ast.children[0].children, [
+            { type: "text", text: "`" },
+            { type: "text", text: "not code" },
+            { type: "text", text: "`" }
+        ]);
+    });
+
+    test("escapes a backslash into a single literal backslash", () => {
+        const ast = parseDocument("a\\\\b");
+        assert.deepEqual(ast.children[0].children, [
+            { type: "text", text: "a" },
+            { type: "text", text: "\\" },
+            { type: "text", text: "b" }
+        ]);
+    });
+
+    test("a trailing lone backslash is kept as a literal backslash", () => {
+        const ast = parseDocument("end with\\");
+        assert.deepEqual(ast.children[0].children, [
+            { type: "text", text: "end with" },
+            { type: "text", text: "\\" }
+        ]);
+    });
+
+    test("an escaped character that has no special meaning is kept as plain text", () => {
+        const ast = parseDocument("\\a\\b");
+        assert.deepEqual(ast.children[0].children, [
+            { type: "text", text: "a" },
+            { type: "text", text: "b" }
+        ]);
+    });
+
+    test("escape sequences work inside emphasis", () => {
+        const ast = parseDocument("*\\`escaped\\`*");
+        assert.deepEqual(ast.children[0].children[0], {
+            type: "emphasis",
+            children: [
+                { type: "text", text: "`" },
+                { type: "text", text: "escaped" },
+                { type: "text", text: "`" }
+            ]
+        });
+    });
+
+});
