@@ -377,6 +377,31 @@ describe("buildLayout - focusables", () => {
         assert.ok(focused.lines[0].text.includes("\x1b[7m") && focused.lines[1].text.includes("\x1b[7m"));
     });
 
+    // The brackets of a focused field are always reverse-video (2 occurrences:
+    // one per bracket) regardless of the caret's blink phase; a 3rd occurrence
+    // shows up only while `caretVisible` is true, at the caret's own column —
+    // that's the blink, driven by the CLI runtime's redraw timer rather than
+    // the terminal's own (often-disabled) blink attribute.
+    function countReverse(text) {
+        return (text.match(/\x1b\[7m/g) || []).length;
+    }
+
+    test("an input's caret blinks independently of its (always reverse) brackets", () => {
+        const ast = doc([{ type: "paragraph", children: [{ type: "input", name: "n" }] }]);
+        const caretOn = buildLayout(ast, 80, { n: "hi" }, { input: "n", caretVisible: true });
+        const caretOff = buildLayout(ast, 80, { n: "hi" }, { input: "n", caretVisible: false });
+        assert.equal(countReverse(caretOn.lines[0].text), 3);
+        assert.equal(countReverse(caretOff.lines[0].text), 2);
+    });
+
+    test("an unfocused input's minimum width always reserves one blank column past the value", () => {
+        const ast = doc([{ type: "paragraph", children: [{ type: "input", name: "n" }] }]);
+        const short = buildLayout(ast, 80, { n: "ab" });
+        const long = buildLayout(ast, 80, { n: "abcd" });
+        assert.equal(visibleLength(short.lines[0].text), "[ab  ]".length); // padded to the 4-char minimum
+        assert.equal(visibleLength(long.lines[0].text), "[abcd ]".length); // minimum already met, +1 blank column
+    });
+
     test("highlights the focused link in reverse video", () => {
         const ast = doc([{ type: "paragraph", children: [{ type: "link", url: "/", external: false, children: [text("home")] }] }]);
         const plain = buildLayout(ast, 80);

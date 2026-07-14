@@ -17,6 +17,10 @@ import {
 const HORIZONTAL_SCROLL_STEP = 4;
 export const TICK_INTERVAL_MS = 30;
 export const TOAST_DURATION_MS = 3000;
+// A focused input/textarea's caret blinks on a timer rather than relying on
+// the terminal's own SGR blink attribute (widely unsupported/disabled),
+// matching the ~530ms rate most terminal emulators use for their own cursor.
+export const CARET_BLINK_INTERVAL_MS = 530;
 
 // Walks the AST once collecting every `@on ...` handler by event kind: fired
 // once at startup ("open"), once per frame-loop tick ("tick"), by
@@ -167,9 +171,67 @@ export function runCli(filePath, { screen = createScreen(), openExternal = openE
     let tickTimer = null;
     let toastMessage = null;
     let toastTimer = null;
+    let caretVisible = true;
+    let caretTimer = null;
+    // Index into the currently focused input/textarea's bound value (a flat
+    // string offset — for a textarea this counts through embedded "\n"s too,
+    // same as the value in `state`). `null` means "not tracked yet", which
+    // resolvedCaretPos() takes to mean the end of the value — the same spot
+    // typing always used to land at before Left/Right could move the caret.
+    // Reset to null whenever focus moves, so refocusing a field always lands
+    // the caret at its end rather than wherever it was last time.
+    let cursorPos = null;
 
     function bumpState() {
         stateVersion++;
+    }
+
+    function focusedFieldLength(name) {
+        return String(state[name] ?? "").length;
+    }
+
+    function resolvedCaretPos(name) {
+        const len = focusedFieldLength(name);
+        return Math.max(0, Math.min(cursorPos ?? len, len));
+    }
+
+    // Left/Right move the caret within a focused input/textarea instead of
+    // scrolling a focused code block — returns false (leaving the key
+    // unhandled here) when nothing focused actually owns a caret, so the
+    // caller can fall back to its other meaning (horizontal code-block
+    // scroll).
+    function moveCaret(delta) {
+        const entry = focusedEntry();
+        if (entry?.type !== "input" && entry?.type !== "textarea") return false;
+
+        const len = focusedFieldLength(entry.name);
+        cursorPos = Math.max(0, Math.min(len, resolvedCaretPos(entry.name) + delta));
+        resetCaretBlink();
+        return true;
+    }
+
+    // Runs for the whole session (not restarted on navigation, unlike
+    // tickTimer) — the caret blinks the same way regardless of which
+    // document is on screen. Unref'd so a process only kept alive to wait on
+    // real terminal input (or a test harness that never calls shutdown())
+    // isn't held open by this alone.
+    function startCaretBlink() {
+        caretTimer = setInterval(() => {
+            caretVisible = !caretVisible;
+            render();
+        }, CARET_BLINK_INTERVAL_MS);
+        if (typeof caretTimer.unref === "function") caretTimer.unref();
+    }
+
+    // Forces the caret solid (reverted) and restarts its blink clock from
+    // there — called on every caret move/edit, so it's always visible right
+    // when you're looking for it instead of possibly mid-blink-off, and it
+    // stays solid for a full interval rather than blinking off almost
+    // immediately after landing.
+    function resetCaretBlink() {
+        caretVisible = true;
+        clearInterval(caretTimer);
+        startCaretBlink();
     }
 
     // A transient banner drawn over the last row (see render()), for
@@ -219,6 +281,7 @@ export function runCli(filePath, { screen = createScreen(), openExternal = openE
         scrollY = 0;
         stateVersion = 0;
         focusPos = 0;
+        cursorPos = null;
         Object.keys(scrollX).forEach(key => delete scrollX[key]);
 
         startTicking();
@@ -259,8 +322,8 @@ export function runCli(filePath, { screen = createScreen(), openExternal = openE
 
     function focusFor(focusables) {
         const entry = entryAt(focusables);
-        if (entry?.type === "input") return { input: entry.name };
-        if (entry?.type === "textarea") return { textarea: entry.name };
+        if (entry?.type === "input") return { input: entry.name, caretVisible, caretPos: resolvedCaretPos(entry.name) };
+        if (entry?.type === "textarea") return { textarea: entry.name, caretVisible, caretPos: resolvedCaretPos(entry.name) };
         if (entry?.type === "action") return { action: entry.id };
         if (entry?.type === "link") return { link: entry.url };
         return {};
@@ -311,6 +374,7 @@ export function runCli(filePath, { screen = createScreen(), openExternal = openE
         focusPos = focusPos === null
             ? resetJumpTarget(entries, direction, rows)
             : (focusPos + direction + entries.length) % entries.length;
+        cursorPos = null;
         scrollToFocused();
     }
 
@@ -341,7 +405,10 @@ export function runCli(filePath, { screen = createScreen(), openExternal = openE
         if (!entry) return;
 
         const { rows } = screen.size();
-        if (!isBlockVisible(layout.blocks[entry.blockIndex], rows)) focusPos = null;
+        if (!isBlockVisible(layout.blocks[entry.blockIndex], rows)) {
+            focusPos = null;
+            cursorPos = null;
+        }
     }
 
     function clampHorizontalState() {
@@ -360,12 +427,14 @@ export function runCli(filePath, { screen = createScreen(), openExternal = openE
     // only picking it up on the next rebuild.
     function ensureLayout() {
         const width = availableWidth(screen.size().columns);
-        if (!layout || layout.builtForWidth !== width || layout.builtForStateVersion !== stateVersion || layout.builtForFocusPos !== focusPos) {
+        if (!layout || layout.builtForWidth !== width || layout.builtForStateVersion !== stateVersion || layout.builtForFocusPos !== focusPos || layout.builtForCaretVisible !== caretVisible || layout.builtForCursorPos !== cursorPos) {
             const discovery = buildLayout(ast, width, state, {});
             layout = buildLayout(ast, width, state, focusFor(discovery.focusables));
             layout.builtForWidth = width;
             layout.builtForStateVersion = stateVersion;
             layout.builtForFocusPos = focusPos;
+            layout.builtForCaretVisible = caretVisible;
+            layout.builtForCursorPos = cursorPos;
             clampHorizontalState();
         }
         return width;
@@ -447,32 +516,30 @@ export function runCli(filePath, { screen = createScreen(), openExternal = openE
     function handleWidgetKey(key) {
         const entry = focusedEntry();
 
-        if (entry?.type === "input") {
-            if (key === "backspace") {
-                state[entry.name] = String(state[entry.name] ?? "").slice(0, -1);
-                bumpState();
-                return true;
-            }
-            if (key.length === 1) {
-                state[entry.name] = String(state[entry.name] ?? "") + key;
-                bumpState();
-                return true;
-            }
-        }
+        if (entry?.type === "input" || entry?.type === "textarea") {
+            const value = String(state[entry.name] ?? "");
+            const pos = resolvedCaretPos(entry.name);
 
-        if (entry?.type === "textarea") {
             if (key === "backspace") {
-                state[entry.name] = String(state[entry.name] ?? "").slice(0, -1);
-                bumpState();
+                if (pos > 0) {
+                    state[entry.name] = value.slice(0, pos - 1) + value.slice(pos);
+                    cursorPos = pos - 1;
+                    resetCaretBlink();
+                    bumpState();
+                }
                 return true;
             }
-            if (key === "enter") {
-                state[entry.name] = String(state[entry.name] ?? "") + "\n";
+            if (key === "enter" && entry.type === "textarea") {
+                state[entry.name] = value.slice(0, pos) + "\n" + value.slice(pos);
+                cursorPos = pos + 1;
+                resetCaretBlink();
                 bumpState();
                 return true;
             }
             if (key.length === 1) {
-                state[entry.name] = String(state[entry.name] ?? "") + key;
+                state[entry.name] = value.slice(0, pos) + key + value.slice(pos);
+                cursorPos = pos + 1;
+                resetCaretBlink();
                 bumpState();
                 return true;
             }
@@ -501,6 +568,7 @@ export function runCli(filePath, { screen = createScreen(), openExternal = openE
     function shutdown() {
         if (tickTimer) clearInterval(tickTimer);
         if (toastTimer) clearTimeout(toastTimer);
+        if (caretTimer) clearInterval(caretTimer);
         screen.close();
         process.exit(0);
     }
@@ -514,8 +582,8 @@ export function runCli(filePath, { screen = createScreen(), openExternal = openE
             case "pagedown": scrollY += rows; break;
             case "home": scrollY = 0; break;
             case "end": scrollY = layout ? layout.height : 0; break;
-            case "left": scrollHorizontal(-HORIZONTAL_SCROLL_STEP); break;
-            case "right": scrollHorizontal(HORIZONTAL_SCROLL_STEP); break;
+            case "left": if (!moveCaret(-1)) scrollHorizontal(-HORIZONTAL_SCROLL_STEP); break;
+            case "right": if (!moveCaret(1)) scrollHorizontal(HORIZONTAL_SCROLL_STEP); break;
             case "tab": cycleFocus(1); break;
             case "shift-tab": cycleFocus(-1); break;
             case "q":
@@ -538,6 +606,7 @@ export function runCli(filePath, { screen = createScreen(), openExternal = openE
     process.on("SIGTERM", shutdown);
 
     startTicking();
+    startCaretBlink();
 
     screen.open();
     render();

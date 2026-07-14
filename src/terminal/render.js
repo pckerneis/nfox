@@ -3,6 +3,42 @@ import { evaluate } from "../expr.js";
 
 const { GRAY, ACCENT, RESET, BOLD, ITALIC, UNDERLINE, STRIKETHROUGH, REVERSE } = styles;
 
+// Text inputs (`[input:name]`/`[textarea:name]`) render as at least this many
+// columns (brackets excluded), so an empty field still reads as a field
+// rather than a stray pair of brackets. There's always at least one blank
+// column after the current value too (regardless of focus), reserving room
+// for the caret so focusing a full field doesn't resize it.
+const MIN_FIELD_WIDTH = 4;
+
+// A subtle background so a field's box is visible even when it isn't
+// focused, distinct from the reverse-video (accent-as-background) look
+// reserved for the brackets of a focused field and its blinking caret.
+const FIELD_BG = bg256(236);
+const FIELD_STYLE = FIELD_BG + ACCENT;
+const FIELD_STYLE_REVERSE = FIELD_STYLE + REVERSE;
+
+// `caretPos` (0..text.length, or undefined if the caret isn't on this line at
+// all) is column-space, already resolved by the caller — the CLI runtime
+// tracks where within the bound value the caret sits (Left/Right arrows move
+// it) and, for a textarea, which line that flat position falls on. Only the
+// brackets get the reverse-video focus look; the field's own content keeps
+// its normal subtle background throughout, except at the caret's column,
+// which swaps to reverse video (matching the brackets) while `caretVisible`
+// is true, and blends back into the plain field style when it's false — the
+// blinking is driven by the CLI runtime re-rendering on a timer, not by
+// relying on a terminal's own (unreliable/often-disabled) blink attribute.
+function renderFieldChars(text, focused, caretVisible, caretPos) {
+    const width = Math.max(MIN_FIELD_WIDTH, text.length + 1);
+    const padded = text.padEnd(width, " ");
+
+    if (!focused || caretPos === undefined || !caretVisible)
+        return FIELD_STYLE + padded;
+
+    return FIELD_STYLE + padded.slice(0, caretPos)
+        + RESET + FIELD_STYLE_REVERSE + padded[caretPos]
+        + RESET + FIELD_STYLE + padded.slice(caretPos + 1);
+}
+
 // Renders a run of inline nodes to a single ANSI string, evaluating
 // `{expr}`/input/action content against `state`. `focus` (`{ input, action, link }`,
 // each the name/id/url currently focused, or undefined) highlights the
@@ -39,12 +75,31 @@ function renderInlineNodeAnsi(node, state, focus = {}) {
             const url = node.urlExpr ? String(evaluate(node.urlExpr, state)) : node.url;
             return (node.external ? GRAY : ACCENT) + UNDERLINE + (focus.link === url ? REVERSE : "") + renderInlineAnsi(node.children, state, focus) + RESET;
         }
-        case "input":
-            return ACCENT + (focus.input === node.name ? REVERSE : "") + "[" + String(state[node.name] ?? "") + "]" + RESET;
+        case "input": {
+            const focused = focus.input === node.name;
+            const raw = String(state[node.name] ?? "");
+            const caretPos = focused ? Math.max(0, Math.min(focus.caretPos ?? raw.length, raw.length)) : undefined;
+            const content = renderFieldChars(raw, focused, focus.caretVisible, caretPos);
+            const bracketStyle = focused ? FIELD_STYLE_REVERSE : FIELD_STYLE;
+            return bracketStyle + "[" + RESET + content + RESET + bracketStyle + "]" + RESET;
+        }
         case "textarea": {
             const focused = focus.textarea === node.name;
-            return String(state[node.name] ?? "").split("\n")
-                .map(line => ACCENT + (focused ? REVERSE : "") + "[" + line + "]" + RESET)
+            const raw = String(state[node.name] ?? "");
+            const lines = raw.split("\n");
+            const flatCaret = Math.max(0, Math.min(focus.caretPos ?? raw.length, raw.length));
+            const bracketStyle = focused ? FIELD_STYLE_REVERSE : FIELD_STYLE;
+
+            let lineStart = 0;
+            return lines
+                .map(line => {
+                    const caretPos = focused && flatCaret >= lineStart && flatCaret <= lineStart + line.length
+                        ? flatCaret - lineStart
+                        : undefined;
+                    lineStart += line.length + 1; // +1 skips the '\n' separator (harmless past the last line)
+                    const content = renderFieldChars(line, focused, focus.caretVisible, caretPos);
+                    return bracketStyle + "[" + RESET + content + RESET + bracketStyle + "]" + RESET;
+                })
                 .join("\n");
         }
         case "action":

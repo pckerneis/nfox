@@ -189,16 +189,21 @@ describe("renderAsAnsi", () => {
         assert.equal(renderAsAnsi(external), "\x1b[90m\x1b[4mx\x1b[0m");
     });
 
-    test("renders an input showing its bound state value", () => {
+    test("renders an input showing its bound state value, padded with a subtle background and a trailing blank column", () => {
         const ast = { type: "document", model: { name: "you" }, children: [{ type: "paragraph", children: [{ type: "input", name: "name" }] }] };
-        assert.equal(renderAsAnsi(ast), "\x1b[36m[you]\x1b[0m");
+        assert.equal(renderAsAnsi(ast), "\x1b[48;5;236m\x1b[36m[\x1b[0m\x1b[48;5;236m\x1b[36myou \x1b[0m\x1b[48;5;236m\x1b[36m]\x1b[0m");
+    });
+
+    test("an input past the minimum width still gets one trailing blank column", () => {
+        const ast = { type: "document", model: { name: "abcdef" }, children: [{ type: "paragraph", children: [{ type: "input", name: "name" }] }] };
+        assert.equal(renderAsAnsi(ast), "\x1b[48;5;236m\x1b[36m[\x1b[0m\x1b[48;5;236m\x1b[36mabcdef \x1b[0m\x1b[48;5;236m\x1b[36m]\x1b[0m");
     });
 
     test("renders a textarea as one bracket pair per line of its bound state value", () => {
         const single = { type: "document", model: { body: "hi" }, children: [{ type: "paragraph", children: [{ type: "textarea", name: "body" }] }] };
         const multi = { type: "document", model: { body: "one\ntwo" }, children: [{ type: "paragraph", children: [{ type: "textarea", name: "body" }] }] };
-        assert.equal(renderAsAnsi(single), "\x1b[36m[hi]\x1b[0m");
-        assert.equal(renderAsAnsi(multi), "\x1b[36m[one]\x1b[0m\n\x1b[36m[two]\x1b[0m");
+        assert.equal(renderAsAnsi(single), "\x1b[48;5;236m\x1b[36m[\x1b[0m\x1b[48;5;236m\x1b[36mhi  \x1b[0m\x1b[48;5;236m\x1b[36m]\x1b[0m");
+        assert.equal(renderAsAnsi(multi), "\x1b[48;5;236m\x1b[36m[\x1b[0m\x1b[48;5;236m\x1b[36mone \x1b[0m\x1b[48;5;236m\x1b[36m]\x1b[0m\n\x1b[48;5;236m\x1b[36m[\x1b[0m\x1b[48;5;236m\x1b[36mtwo \x1b[0m\x1b[48;5;236m\x1b[36m]\x1b[0m");
     });
 
     test("renders an action as its label", () => {

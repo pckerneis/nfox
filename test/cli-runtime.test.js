@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { runCli, TICK_INTERVAL_MS, TOAST_DURATION_MS } from "../src/cli-runtime.js";
+import { runCli, TICK_INTERVAL_MS, TOAST_DURATION_MS, CARET_BLINK_INTERVAL_MS } from "../src/cli-runtime.js";
 
 // Each runCli() call registers a SIGINT/SIGTERM listener that (by design)
 // only ever gets cleaned up on shutdown — which these tests deliberately
@@ -401,13 +401,13 @@ describe("runCli - input fields", () => {
         const fake = createFakeScreen();
         runCli(filePath, { screen: fake.screen });
 
-        assert.match(fake.visibleText(), /Name: \[\] live: /);
+        assert.match(fake.visibleText(), /Name: \[    \] live: /);
 
         fake.pressText("abc");
-        assert.match(fake.visibleText(), /Name: \[abc\] live: abc/);
+        assert.match(fake.visibleText(), /Name: \[abc \] live: abc/);
 
         fake.pressKey("backspace");
-        assert.match(fake.visibleText(), /Name: \[ab\] live: ab/);
+        assert.match(fake.visibleText(), /Name: \[ab  \] live: ab/);
     });
 
     test("the focused input is highlighted in reverse video", () => {
@@ -415,6 +415,85 @@ describe("runCli - input fields", () => {
         const fake = createFakeScreen();
         runCli(filePath, { screen: fake.screen });
         assert.match(fake.rawText(), /\x1b\[7m/);
+    });
+
+    test("Left/Right move the caret so typing and backspace act at that position, not always the end", () => {
+        const filePath = writeDoc("input-caret.nfox", [
+            "---",
+            "model:",
+            "  name: \"ac\"",
+            "---",
+            "Name: [input:name] live: {name}"
+        ].join("\n"));
+
+        const fake = createFakeScreen();
+        runCli(filePath, { screen: fake.screen });
+
+        fake.pressKey("left"); // caret between "a" and "c"
+        fake.pressText("b");
+        assert.match(fake.visibleText(), /Name: \[abc \] live: abc/);
+
+        fake.pressKey("left"); // caret back between "a" and "b"
+        fake.pressKey("backspace"); // removes "a", not the last character
+        assert.match(fake.visibleText(), /Name: \[bc  \] live: bc/);
+    });
+
+    test("refocusing a field resets its caret to the end", () => {
+        const filePath = writeDoc("input-refocus.nfox", [
+            "---",
+            "model:",
+            "  a: \"xy\"",
+            "  b: \"\"",
+            "---",
+            "[input:a] [input:b] live a: {a}"
+        ].join("\n"));
+
+        const fake = createFakeScreen();
+        runCli(filePath, { screen: fake.screen });
+
+        fake.pressKey("left"); // caret into the middle of "a"'s value
+        fake.pressKey("tab"); // focus -> b
+        fake.pressKey("shift-tab"); // focus back -> a, caret should reset to the end
+        fake.pressText("z");
+        assert.match(fake.visibleText(), /live a: xyz/);
+    });
+
+    test("typing, erasing, or moving the caret forces it solid again instead of leaving it mid-blink", (t) => {
+        t.mock.timers.enable({ apis: ["setInterval"] });
+
+        const filePath = writeDoc("input-caret-blink.nfox", [
+            "---",
+            "model:",
+            "  name: \"ab\"",
+            "---",
+            "[input:name]"
+        ].join("\n"));
+
+        const fake = createFakeScreen();
+        runCli(filePath, { screen: fake.screen });
+
+        // The brackets are always reverse-video (2 occurrences) while
+        // focused; a 3rd occurrence is the caret itself, only while it's in
+        // its "on" blink phase.
+        const countReverse = () => (fake.rawText().match(/\x1b\[7m/g) || []).length;
+
+        t.mock.timers.tick(CARET_BLINK_INTERVAL_MS); // caret blinks off
+        assert.equal(countReverse(), 2);
+
+        fake.pressText("c"); // typing
+        assert.equal(countReverse(), 3);
+
+        t.mock.timers.tick(CARET_BLINK_INTERVAL_MS); // blinks off again
+        assert.equal(countReverse(), 2);
+
+        fake.pressKey("backspace"); // erasing
+        assert.equal(countReverse(), 3);
+
+        t.mock.timers.tick(CARET_BLINK_INTERVAL_MS); // blinks off again
+        assert.equal(countReverse(), 2);
+
+        fake.pressKey("left"); // moving
+        assert.equal(countReverse(), 3);
     });
 
 });
@@ -436,12 +515,12 @@ describe("runCli - textarea fields", () => {
         fake.pressText("ab");
         fake.pressKey("enter");
         fake.pressText("c");
-        assert.match(fake.visibleText(), /\[ab\]/);
-        assert.match(fake.visibleText(), /\[c\]/);
+        assert.match(fake.visibleText(), /\[ab  \]/);
+        assert.match(fake.visibleText(), /\[c   \]/);
 
         fake.pressKey("backspace");
-        assert.match(fake.visibleText(), /\[ab\]/);
-        assert.doesNotMatch(fake.visibleText(), /\[c\]/); // last (now empty) line
+        assert.match(fake.visibleText(), /\[ab  \]/);
+        assert.doesNotMatch(fake.visibleText(), /\[c/); // last (now empty) line
     });
 
     test("the focused textarea is highlighted in reverse video", () => {
@@ -449,6 +528,29 @@ describe("runCli - textarea fields", () => {
         const fake = createFakeScreen();
         runCli(filePath, { screen: fake.screen });
         assert.match(fake.rawText(), /\x1b\[7m/);
+    });
+
+    test("Left crosses a line break, landing the caret at the end of the previous line", () => {
+        const filePath = writeDoc("textarea-caret.nfox", [
+            "---",
+            "model:",
+            "  body: \"\"",
+            "---",
+            "[textarea:body]"
+        ].join("\n"));
+
+        const fake = createFakeScreen();
+        runCli(filePath, { screen: fake.screen });
+
+        fake.pressText("one");
+        fake.pressKey("enter");
+        fake.pressText("two");
+        // caret is after "two"; walk it left across the newline to just after "one"
+        for (let i = 0; i < 4; i++) fake.pressKey("left");
+        fake.pressText("X");
+
+        assert.match(fake.visibleText(), /\[oneX \]/);
+        assert.match(fake.visibleText(), /\[two \]/);
     });
 
 });
