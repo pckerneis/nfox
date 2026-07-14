@@ -1,0 +1,186 @@
+import { test, describe } from "node:test";
+import assert from "node:assert/strict";
+import { parseDocument } from "../src/parse.js";
+
+describe("parseDocument - block parsing", () => {
+
+    test("parses an empty document", () => {
+        const ast = parseDocument("");
+        assert.deepEqual(ast, { type: "document", children: [] });
+    });
+
+    test("skips blank lines between blocks", () => {
+        const ast = parseDocument("\n\n# Title\n\n\nSome text\n\n");
+        assert.equal(ast.children.length, 2);
+        assert.equal(ast.children[0].type, "heading");
+        assert.equal(ast.children[1].type, "paragraph");
+    });
+
+    test("parses a heading", () => {
+        const ast = parseDocument("# Hello");
+        assert.deepEqual(ast.children[0], {
+            type: "heading",
+            level: 1,
+            children: [{ type: "text", text: "Hello" }]
+        });
+    });
+
+    test("trims heading content", () => {
+        const ast = parseDocument("#   Padded   ");
+        assert.equal(ast.children[0].children[0].text, "Padded");
+    });
+
+    test("parses a horizontal rule", () => {
+        const ast = parseDocument("---");
+        assert.deepEqual(ast.children[0], { type: "hr" });
+    });
+
+    test("parses a horizontal rule surrounded by whitespace", () => {
+        const ast = parseDocument("  ---  ");
+        assert.deepEqual(ast.children[0], { type: "hr" });
+    });
+
+    test("parses a code block preserving content verbatim", () => {
+        const ast = parseDocument("```\nconsole.log(\"hi\");\nline2\n```");
+        assert.deepEqual(ast.children[0], {
+            type: "codeBlock",
+            text: "console.log(\"hi\");\nline2"
+        });
+    });
+
+    test("parses an empty code block", () => {
+        const ast = parseDocument("```\n```");
+        assert.deepEqual(ast.children[0], { type: "codeBlock", text: "" });
+    });
+
+    test("code block runs to end of document if unterminated", () => {
+        const ast = parseDocument("```\nunterminated");
+        assert.deepEqual(ast.children[0], { type: "codeBlock", text: "unterminated" });
+    });
+
+    test("parses a paragraph as plain text", () => {
+        const ast = parseDocument("Just some text.");
+        assert.deepEqual(ast.children[0], {
+            type: "paragraph",
+            children: [{ type: "text", text: "Just some text." }]
+        });
+    });
+
+    test("joins consecutive paragraph lines with a space", () => {
+        const ast = parseDocument("Line one\nLine two");
+        assert.equal(ast.children[0].children[0].text, "Line one Line two");
+    });
+
+    test("paragraph stops at a heading", () => {
+        const ast = parseDocument("Para text\n# Heading");
+        assert.equal(ast.children.length, 2);
+        assert.equal(ast.children[0].type, "paragraph");
+        assert.equal(ast.children[1].type, "heading");
+    });
+
+    test("paragraph stops at a code block fence", () => {
+        const ast = parseDocument("Para text\n```\ncode\n```");
+        assert.equal(ast.children.length, 2);
+        assert.equal(ast.children[0].type, "paragraph");
+        assert.equal(ast.children[1].type, "codeBlock");
+    });
+
+    test("paragraph stops at an hr", () => {
+        const ast = parseDocument("Para text\n---");
+        assert.equal(ast.children.length, 2);
+        assert.equal(ast.children[0].type, "paragraph");
+        assert.equal(ast.children[1].type, "hr");
+    });
+
+    test("paragraph stops at a blank line", () => {
+        const ast = parseDocument("Para one\n\nPara two");
+        assert.equal(ast.children.length, 2);
+        assert.equal(ast.children[0].children[0].text, "Para one");
+        assert.equal(ast.children[1].children[0].text, "Para two");
+    });
+
+    test("parses a full mixed document", () => {
+        const ast = parseDocument(
+            "# Hello\n\nThis is *simple*, **strong**, and `code`.\n\n---\n\n```\nconsole.log(\"Hello\");\n```"
+        );
+        assert.deepEqual(ast.children.map(c => c.type), [
+            "heading",
+            "paragraph",
+            "hr",
+            "codeBlock"
+        ]);
+    });
+
+});
+
+describe("parseDocument - inline parsing", () => {
+
+    test("parses plain text with no formatting", () => {
+        const ast = parseDocument("plain text");
+        assert.deepEqual(ast.children[0].children, [
+            { type: "text", text: "plain text" }
+        ]);
+    });
+
+    test("parses emphasis", () => {
+        const ast = parseDocument("*emphasis*");
+        assert.deepEqual(ast.children[0].children[0], {
+            type: "emphasis",
+            children: [{ type: "text", text: "emphasis" }]
+        });
+    });
+
+    test("parses strong", () => {
+        const ast = parseDocument("**strong**");
+        assert.deepEqual(ast.children[0].children[0], {
+            type: "strong",
+            children: [{ type: "text", text: "strong" }]
+        });
+    });
+
+    test("parses inline code", () => {
+        const ast = parseDocument("`code`");
+        assert.deepEqual(ast.children[0].children[0], {
+            type: "inlineCode",
+            text: "code"
+        });
+    });
+
+    test("parses combined inline styles in sequence", () => {
+        const ast = parseDocument("This is *simple*, **strong**, and `code`.");
+        assert.deepEqual(ast.children[0].children, [
+            { type: "text", text: "This is " },
+            { type: "emphasis", children: [{ type: "text", text: "simple" }] },
+            { type: "text", text: ", " },
+            { type: "strong", children: [{ type: "text", text: "strong" }] },
+            { type: "text", text: ", and " },
+            { type: "inlineCode", text: "code" },
+            { type: "text", text: "." }
+        ]);
+    });
+
+    test("parses nested emphasis inside strong", () => {
+        const ast = parseDocument("**a *b* c**");
+        assert.deepEqual(ast.children[0].children[0], {
+            type: "strong",
+            children: [
+                { type: "text", text: "a " },
+                { type: "emphasis", children: [{ type: "text", text: "b" }] },
+                { type: "text", text: " c" }
+            ]
+        });
+    });
+
+    test("throws on unterminated strong", () => {
+        assert.throws(() => parseDocument("**no closing"), /Missing closing \*\*/);
+    });
+
+    test("throws on unterminated emphasis", () => {
+        assert.throws(() => parseDocument("*no closing"), /Missing closing \*/);
+    });
+
+    test("throws on unterminated inline code", () => {
+        assert.throws(() => parseDocument("`no closing"), /Missing closing `/);
+    });
+
+});
