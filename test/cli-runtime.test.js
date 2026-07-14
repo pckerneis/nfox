@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { runCli, TICK_INTERVAL_MS } from "../src/cli-runtime.js";
+import { runCli, TICK_INTERVAL_MS, TOAST_DURATION_MS } from "../src/cli-runtime.js";
 
 // Each runCli() call registers a SIGINT/SIGTERM listener that (by design)
 // only ever gets cleaned up on shutdown — which these tests deliberately
@@ -347,6 +347,22 @@ describe("runCli - links", () => {
 
         assert.equal(errors.length, 1);
         assert.match(errors[0], /index\.nfox/);
+    });
+
+    test("pressing Enter on a link to a document that doesn't exist shows a toast instead of navigating", (t) => {
+        t.mock.timers.enable({ apis: ["setTimeout"] });
+
+        const filePath = writeDoc("broken-link.nfox", "[go](missing.nfox)");
+
+        const fake = createFakeScreen();
+        runCli(filePath, { screen: fake.screen });
+
+        fake.pressKey("enter");
+        assert.match(fake.visibleText(), /Can't find "missing\.nfox"/);
+        assert.match(fake.visibleText(), /go/); // stayed on the same document
+
+        t.mock.timers.tick(TOAST_DURATION_MS);
+        assert.doesNotMatch(fake.visibleText(), /Can't find/); // toast clears itself after a while
     });
 
     test("navigating to a new document resets scroll and focus state", () => {

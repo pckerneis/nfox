@@ -15,6 +15,7 @@ import {
 
 const HORIZONTAL_SCROLL_STEP = 4;
 export const TICK_INTERVAL_MS = 30;
+export const TOAST_DURATION_MS = 3000;
 
 // Walks the AST once collecting every `@on ...` handler by event kind: fired
 // once at startup ("open"), once per frame-loop tick ("tick"), by
@@ -110,9 +111,25 @@ export function runCli(filePath, { screen = createScreen(), openExternal = openE
     let focusPos = 0; // index into layout.focusables, cycled by Tab; null when focus has been reset
     const scrollX = {}; // blockIndex -> horizontal offset, for overflowing code blocks
     let tickTimer = null;
+    let toastMessage = null;
+    let toastTimer = null;
 
     function bumpState() {
         stateVersion++;
+    }
+
+    // A transient banner drawn over the last row (see render()), for
+    // feedback that isn't worth interrupting navigation for — e.g. a link
+    // pointing at a document that doesn't exist. Re-showing a toast restarts
+    // its clock rather than stacking with the previous one.
+    function showToast(message) {
+        toastMessage = message;
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+            toastMessage = null;
+            toastTimer = null;
+            render();
+        }, TOAST_DURATION_MS);
     }
 
     function startTicking() {
@@ -136,6 +153,11 @@ export function runCli(filePath, { screen = createScreen(), openExternal = openE
             clearInterval(tickTimer);
             tickTimer = null;
         }
+        if (toastTimer) {
+            clearTimeout(toastTimer);
+            toastTimer = null;
+        }
+        toastMessage = null;
 
         loadDocument(path);
 
@@ -158,8 +180,18 @@ export function runCli(filePath, { screen = createScreen(), openExternal = openE
     }
 
     function followLink(entry) {
-        if (entry.external) openExternal(entry.url);
-        else navigateTo(resolveInternalLink(entry.url));
+        if (entry.external) {
+            openExternal(entry.url);
+            return;
+        }
+
+        const target = resolveInternalLink(entry.url);
+        if (!existsSync(target)) {
+            showToast(`Can't find "${entry.url}"`);
+            return;
+        }
+
+        navigateTo(target);
     }
 
     function availableWidth(columns) {
@@ -330,6 +362,13 @@ export function runCli(filePath, { screen = createScreen(), openExternal = openE
             outputLines.push(text + padding + gutter);
         }
 
+        if (toastMessage) {
+            const columns = width + 1; // full row width, including the scrollbar gutter column
+            const label = clip(` ${toastMessage} `, 0, columns);
+            const padding = " ".repeat(Math.max(0, columns - visibleLength(label)));
+            outputLines[rows - 1] = styles.REVERSE + label + padding + styles.RESET;
+        }
+
         screen.draw(outputLines);
     }
 
@@ -388,6 +427,7 @@ export function runCli(filePath, { screen = createScreen(), openExternal = openE
 
     function shutdown() {
         if (tickTimer) clearInterval(tickTimer);
+        if (toastTimer) clearTimeout(toastTimer);
         screen.close();
         process.exit(0);
     }
