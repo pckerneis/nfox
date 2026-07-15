@@ -609,6 +609,114 @@ describe("runCli - create action", () => {
 
 });
 
+describe("runCli - save/load actions", () => {
+
+    test("save writes <key>=<value> to a .nfos file next to the document", () => {
+        const filePath = writeDoc("prefs.nfox", [
+            "[action:go|go]",
+            "",
+            "@on action:go",
+            'save("count", 123)',
+            "@end"
+        ].join("\n"));
+
+        const fake = createFakeScreen();
+        runCli(filePath, { screen: fake.screen });
+
+        fake.pressKey("enter");
+
+        assert.equal(readFileSync(join(dir, "prefs.nfos"), "utf8"), "count=123\n");
+    });
+
+    test("load reads back a value saved in an earlier session", () => {
+        writeFileSync(join(dir, "restore.nfos"), "count=41\n");
+        const filePath = writeDoc("restore.nfox", [
+            "---",
+            "model:",
+            "  count: 0",
+            "---",
+            "@on open",
+            "count = load(\"count\", 0)",
+            "@end",
+            "",
+            "{count}"
+        ].join("\n"));
+
+        const fake = createFakeScreen();
+        runCli(filePath, { screen: fake.screen });
+
+        assert.match(fake.visibleText(), /41/);
+    });
+
+    test("load falls back to its default when the key hasn't been saved", () => {
+        const filePath = writeDoc("no-store.nfox", [
+            "---",
+            "model:",
+            "  count: 0",
+            "---",
+            "@on open",
+            "count = load(\"count\", 42)",
+            "@end",
+            "",
+            "{count}"
+        ].join("\n"));
+
+        const fake = createFakeScreen();
+        runCli(filePath, { screen: fake.screen });
+
+        assert.match(fake.visibleText(), /42/);
+    });
+
+    test("save then load round-trips through the same .nfos file", () => {
+        const filePath = writeDoc("roundtrip.nfox", [
+            "---",
+            "model:",
+            "  count: 0",
+            "---",
+            "[action:save-it|save] [action:load-it|load]",
+            "",
+            "@on action:save-it",
+            'save("count", 7)',
+            "@end",
+            "",
+            "@on action:load-it",
+            'count = load("count", 0)',
+            "@end",
+            "",
+            "{count}"
+        ].join("\n"));
+
+        const fake = createFakeScreen();
+        runCli(filePath, { screen: fake.screen });
+
+        fake.pressKey("enter"); // save-it
+        fake.pressKey("tab");
+        fake.pressKey("enter"); // load-it
+
+        assert.match(fake.visibleText(), /7/);
+    });
+
+    test("save preserves other keys already in the store", () => {
+        writeFileSync(join(dir, "merge.nfos"), "other=1\n");
+        const filePath = writeDoc("merge.nfox", [
+            "[action:go|go]",
+            "",
+            "@on action:go",
+            'save("count", 123)',
+            "@end"
+        ].join("\n"));
+
+        const fake = createFakeScreen();
+        runCli(filePath, { screen: fake.screen });
+
+        fake.pressKey("enter");
+
+        const lines = readFileSync(join(dir, "merge.nfos"), "utf8").trim().split("\n").sort();
+        assert.deepEqual(lines, ["count=123", "other=1"]);
+    });
+
+});
+
 describe("runCli - search action", () => {
 
     function writeSearchSite() {

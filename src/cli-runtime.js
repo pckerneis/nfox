@@ -82,6 +82,36 @@ function collectDocumentPaths(baseDir) {
     return results;
 }
 
+// The `.nfos` store backing `save`/`load` lives next to the document, same
+// basename, e.g. "widget.nfox" -> "widget.nfos" — a sibling file rather than
+// something under the document's own frontmatter/model so it persists across
+// edits to the document's content and isn't reset by `navigateTo`'s
+// `structuredClone(ast.model)`.
+function storePathFor(docPath) {
+    return join(dirname(docPath), basename(docPath, extname(docPath)) + ".nfos");
+}
+
+// Values are JSON-encoded on write and decoded on read so numbers, strings
+// and booleans round-trip exactly, while the file itself stays a plain
+// `<key>=<value>` text format.
+function readStore(storePath) {
+    const store = new Map();
+    if (!existsSync(storePath)) return store;
+
+    for (const line of readFileSync(storePath, "utf8").split("\n")) {
+        if (!line) continue;
+        const eq = line.indexOf("=");
+        if (eq === -1) continue;
+        store.set(line.slice(0, eq), line.slice(eq + 1));
+    }
+    return store;
+}
+
+function writeStore(storePath, store) {
+    const lines = [...store.entries()].map(([key, value]) => `${key}=${value}`);
+    writeFileSync(storePath, lines.length ? lines.join("\n") + "\n" : "", "utf8");
+}
+
 // Wires the pure pieces (layout, viewport math) to a real terminal: owns
 // scroll/focus/app state, the tick/key/resize event loop, and drawing a
 // frame. `screen` is injectable so this can be driven by a fake in tests
@@ -103,6 +133,7 @@ export function runCli(filePath, { screen = createScreen(), openExternal = openE
 
     const entryPath = isFolder ? indexPath : resolvedInput;
     let currentDir = rootDir;
+    let currentPath = entryPath;
 
     let ast, handlers, state;
     // "nfox" (the default) parses/lays out the AST as usual; "nfo" is a
@@ -147,11 +178,33 @@ export function runCli(filePath, { screen = createScreen(), openExternal = openE
                 })
                 .filter(doc => doc.title.toLowerCase().includes(needle))
                 .sort((a, b) => a.title.localeCompare(b.title));
+        },
+
+        // Persists `value` under `key` in the current document's `.nfos`
+        // sibling file, surviving across sessions (unlike `state`).
+        save(key, value) {
+            const storePath = storePathFor(currentPath);
+            const store = readStore(storePath);
+            store.set(String(key), JSON.stringify(value));
+            writeStore(storePath, store);
+        },
+
+        // Reads back a value saved by `save`, or `fallback` if `key` was
+        // never saved (or nothing has been saved yet for this document).
+        load(key, fallback) {
+            const store = readStore(storePathFor(currentPath));
+            const raw = store.get(String(key));
+            return raw === undefined ? fallback : JSON.parse(raw);
         }
     };
 
     function loadDocument(path) {
         docType = extname(path).toLowerCase() === ".nfo" ? "nfo" : "nfox";
+        // Set before running the "open" handler below, so effects it calls
+        // (create/search/save/load) see *this* document's path/dir rather
+        // than whichever document was previously on screen.
+        currentDir = dirname(path);
+        currentPath = path;
 
         if (docType === "nfo") {
             nfoLines = decodeClassicNfo(readFileSync(path));
@@ -165,8 +218,6 @@ export function runCli(filePath, { screen = createScreen(), openExternal = openE
             state = buildInitialState(ast);
             executeStatements(handlers.open.flat(), state, effects);
         }
-
-        currentDir = dirname(path);
     }
 
     loadDocument(entryPath);
