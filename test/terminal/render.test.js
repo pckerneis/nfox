@@ -335,6 +335,99 @@ describe("renderAsAnsi", () => {
         ]);
     });
 
+    test("a canvas fg/bg index passes through raw when no palette is active", () => {
+        const ast = {
+            type: "document",
+            children: [{ type: "canvas", width: 1, height: 1, char: { type: "str", value: "#" }, fg: { type: "num", value: 3 }, bg: null }]
+        };
+        assert.equal(renderAsAnsi(ast), "\x1b[38;5;3m#\x1b[0m");
+    });
+
+    test("@use palette switches a later canvas's fg/bg to resolve through the palette's nearest 256-colour match", () => {
+        const ast = {
+            type: "document",
+            children: [
+                { type: "palette", name: "custom", colors: { 3: "#FFFFFF" } },
+                { type: "usePalette", name: "custom" },
+                { type: "canvas", width: 1, height: 1, char: { type: "str", value: "#" }, fg: { type: "num", value: 3 }, bg: null }
+            ]
+        };
+        assert.equal(renderAsAnsi(ast), "\x1b[38;5;15m#\x1b[0m");
+    });
+
+    test("an index the active palette doesn't define still passes through raw", () => {
+        const ast = {
+            type: "document",
+            children: [
+                { type: "palette", name: "custom", colors: { 3: "#FFFFFF" } },
+                { type: "usePalette", name: "custom" },
+                { type: "canvas", width: 1, height: 1, char: { type: "str", value: "#" }, fg: { type: "num", value: 208 }, bg: null }
+            ]
+        };
+        assert.equal(renderAsAnsi(ast), "\x1b[38;5;208m#\x1b[0m");
+    });
+
+    test("@use palette default switches back to the default (or its document override)", () => {
+        const ast = {
+            type: "document",
+            children: [
+                { type: "palette", name: "custom", colors: { 0: "#FFFFFF" } },
+                { type: "usePalette", name: "custom" },
+                { type: "usePalette", name: "default" },
+                { type: "canvas", width: 1, height: 1, char: { type: "str", value: "#" }, fg: { type: "num", value: 0 }, bg: null }
+            ]
+        };
+        assert.equal(renderAsAnsi(ast), "\x1b[38;5;0m#\x1b[0m");
+    });
+
+    test("throws when @use palette names an undeclared palette", () => {
+        const ast = { type: "document", children: [{ type: "usePalette", name: "nope" }] };
+        assert.throws(() => renderAsAnsi(ast), /Unknown palette "nope"/);
+    });
+
+    test("a numeric colour tag resolves through the active palette", () => {
+        const ast = {
+            type: "document",
+            children: [
+                { type: "palette", name: "custom", colors: { 1: "#FFFFFF" } },
+                { type: "usePalette", name: "custom" },
+                { type: "paragraph", children: [{ type: "colorFg", color: "1", children: [{ type: "text", text: "hi" }] }] }
+            ]
+        };
+        assert.equal(renderAsAnsi(ast), "\x1b[38;5;15mhi\x1b[0m");
+    });
+
+    test("a named colour tag is unaffected by the active palette", () => {
+        const ast = {
+            type: "document",
+            children: [
+                { type: "palette", name: "custom", colors: { 1: "#FFFFFF" } },
+                { type: "usePalette", name: "custom" },
+                { type: "paragraph", children: [{ type: "colorFg", color: "red", children: [{ type: "text", text: "hi" }] }] }
+            ]
+        };
+        assert.equal(renderAsAnsi(ast), "\x1b[31mhi\x1b[0m");
+    });
+
+    test("a literal canvas's @style fg/bg resolves through the active palette", () => {
+        const ast = {
+            type: "document",
+            children: [
+                { type: "palette", name: "custom", colors: { 1: "#FFFFFF" } },
+                { type: "usePalette", name: "custom" },
+                {
+                    type: "canvas",
+                    mode: "literal",
+                    width: 1,
+                    height: 1,
+                    rows: ["#"],
+                    styles: [{ x: 0, y: 0, w: 1, h: 1, fg: 1, bg: null, bold: false, italic: false, underline: false, strikethrough: false, reverse: false }]
+                }
+            ]
+        };
+        assert.equal(renderAsAnsi(ast), "\x1b[38;5;15m#\x1b[0m");
+    });
+
     test("a handler node renders nothing and does not leave a stray blank section", () => {
         const ast = {
             type: "document",

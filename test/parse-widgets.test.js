@@ -406,3 +406,52 @@ describe("parseDocument - canvas literal mode", () => {
     });
 
 });
+
+describe("parseDocument - palette", () => {
+
+    test("parses a @palette block into a name and an {index: hex} colour map", () => {
+        const ast = parseDocument("@palette ansi\n0 = #000000\n1 = #AA0000\n15 = #FFFFFF\n@end");
+        assert.deepEqual(ast.children[0], {
+            type: "palette",
+            name: "ansi",
+            colors: { 0: "#000000", 1: "#AA0000", 15: "#FFFFFF" }
+        });
+    });
+
+    test("uppercases hex colours", () => {
+        const ast = parseDocument("@palette lower\n0 = #a1b2c3\n@end");
+        assert.equal(ast.children[0].colors[0], "#A1B2C3");
+    });
+
+    test("skips blank lines inside a @palette block", () => {
+        const ast = parseDocument("@palette gap\n0 = #000000\n\n1 = #AA0000\n@end");
+        assert.deepEqual(ast.children[0].colors, { 0: "#000000", 1: "#AA0000" });
+    });
+
+    test("throws on an unrecognized line inside @palette", () => {
+        assert.throws(() => parseDocument("@palette bad\nbogus\n@end"), /Unexpected line in @palette block/);
+    });
+
+    test("throws on a palette index out of range", () => {
+        assert.throws(() => parseDocument("@palette bad\n256 = #000000\n@end"), /Palette index out of range/);
+    });
+
+    test("throws on a malformed hex colour", () => {
+        assert.throws(() => parseDocument("@palette bad\n0 = red\n@end"), /Unexpected line in @palette block/);
+    });
+
+});
+
+describe("parseDocument - use palette", () => {
+
+    test("parses @use palette <name>", () => {
+        const ast = parseDocument("@use palette ansi");
+        assert.deepEqual(ast.children[0], { type: "usePalette", name: "ansi" });
+    });
+
+    test("parses @use palette default", () => {
+        const ast = parseDocument("@use palette default");
+        assert.deepEqual(ast.children[0], { type: "usePalette", name: "default" });
+    });
+
+});

@@ -1,3 +1,5 @@
+import { normalizePaletteIndex, resolvePaletteIndex } from "./palette.js";
+
 export const styles = {
     GRAY: "\x1b[90m",
     ACCENT: "\x1b[36m",
@@ -25,18 +27,21 @@ const RAW_CODE_PATTERN = /^\d+$/;
 
 // Named colours (the 8 ANSI colours, plus their `bright-` variants) or a raw
 // 256-palette index — used by the `[fg:name]`/`[fg:n]` (and `[bg:...]`)
-// inline tags, so `[bg:208]` reaches the same palette as `@canvas` cells.
-export function fgColor(name) {
+// inline tags, so `[bg:208]` reaches the same palette as `@canvas` cells. A
+// numeric name is resolved through `palette` (the active `@palette`'s
+// {index: hex} map, or undefined) first — a defined entry renders through
+// its nearest 256-colour equivalent instead of the raw index.
+export function fgColor(name, palette) {
     if (RAW_CODE_PATTERN.test(name))
-        return fg256(Number(name));
+        return fg256(resolvePaletteIndex(Number(name), palette));
 
     const { idx, bright } = baseColorIndex(name);
     return `\x1b[${(bright ? 90 : 30) + idx}m`;
 }
 
-export function bgColor(name) {
+export function bgColor(name, palette) {
     if (RAW_CODE_PATTERN.test(name))
-        return bg256(Number(name));
+        return bg256(resolvePaletteIndex(Number(name), palette));
 
     const { idx, bright } = baseColorIndex(name);
     return `\x1b[${(bright ? 100 : 40) + idx}m`;
@@ -44,16 +49,12 @@ export function bgColor(name) {
 
 // 256-colour palette indices — used by `@canvas` cells, whose fg/bg are
 // arbitrary numbers rather than colour names.
-function paletteIndex(n) {
-    return ((Math.trunc(n) % 256) + 256) % 256;
-}
-
 export function fg256(n) {
-    return `\x1b[38;5;${paletteIndex(n)}m`;
+    return `\x1b[38;5;${normalizePaletteIndex(n)}m`;
 }
 
 export function bg256(n) {
-    return `\x1b[48;5;${paletteIndex(n)}m`;
+    return `\x1b[48;5;${normalizePaletteIndex(n)}m`;
 }
 
 const ANSI_PATTERN = /\x1b\[[0-9;]*m/g;

@@ -94,7 +94,48 @@ and text colour both set with the raw code:
 [bg:192][fg:0] 192 [/fg][/bg][bg:193][fg:0] 193 [/fg][/bg][bg:194][fg:0] 194 [/fg][/bg][bg:195][fg:0] 195 [/fg][/bg][bg:196][fg:15] 196 [/fg][/bg][bg:197][fg:15] 197 [/fg][/bg][bg:198][fg:15] 198 [/fg][/bg][bg:199][fg:15] 199 [/fg][/bg][bg:200][fg:15] 200 [/fg][/bg][bg:201][fg:15] 201 [/fg][/bg][bg:202][fg:15] 202 [/fg][/bg][bg:203][fg:0] 203 [/fg][/bg][bg:204][fg:0] 204 [/fg][/bg][bg:205][fg:0] 205 [/fg][/bg][bg:206][fg:0] 206 [/fg][/bg][bg:207][fg:0] 207 [/fg][/bg]  
 [bg:208][fg:0] 208 [/fg][/bg][bg:209][fg:0] 209 [/fg][/bg][bg:210][fg:0] 210 [/fg][/bg][bg:211][fg:0] 211 [/fg][/bg][bg:212][fg:0] 212 [/fg][/bg][bg:213][fg:0] 213 [/fg][/bg][bg:214][fg:0] 214 [/fg][/bg][bg:215][fg:0] 215 [/fg][/bg][bg:216][fg:0] 216 [/fg][/bg][bg:217][fg:0] 217 [/fg][/bg][bg:218][fg:0] 218 [/fg][/bg][bg:219][fg:0] 219 [/fg][/bg][bg:220][fg:0] 220 [/fg][/bg][bg:221][fg:0] 221 [/fg][/bg][bg:222][fg:0] 222 [/fg][/bg][bg:223][fg:0] 223 [/fg][/bg]  
 [bg:224][fg:0] 224 [/fg][/bg][bg:225][fg:0] 225 [/fg][/bg][bg:226][fg:0] 226 [/fg][/bg][bg:227][fg:0] 227 [/fg][/bg][bg:228][fg:0] 228 [/fg][/bg][bg:229][fg:0] 229 [/fg][/bg][bg:230][fg:0] 230 [/fg][/bg][bg:231][fg:0] 231 [/fg][/bg][bg:232][fg:15] 232 [/fg][/bg][bg:233][fg:15] 233 [/fg][/bg][bg:234][fg:15] 234 [/fg][/bg][bg:235][fg:15] 235 [/fg][/bg][bg:236][fg:15] 236 [/fg][/bg][bg:237][fg:15] 237 [/fg][/bg][bg:238][fg:15] 238 [/fg][/bg][bg:239][fg:15] 239 [/fg][/bg]  
-[bg:240][fg:15] 240 [/fg][/bg][bg:241][fg:15] 241 [/fg][/bg][bg:242][fg:15] 242 [/fg][/bg][bg:243][fg:15] 243 [/fg][/bg][bg:244][fg:15] 244 [/fg][/bg][bg:245][fg:15] 245 [/fg][/bg][bg:246][fg:0] 246 [/fg][/bg][bg:247][fg:0] 247 [/fg][/bg][bg:248][fg:0] 248 [/fg][/bg][bg:249][fg:0] 249 [/fg][/bg][bg:250][fg:0] 250 [/fg][/bg][bg:251][fg:0] 251 [/fg][/bg][bg:252][fg:0] 252 [/fg][/bg][bg:253][fg:0] 253 [/fg][/bg][bg:254][fg:0] 254 [/fg][/bg][bg:255][fg:0] 255 [/fg][/bg]  
+[bg:240][fg:15] 240 [/fg][/bg][bg:241][fg:15] 241 [/fg][/bg][bg:242][fg:15] 242 [/fg][/bg][bg:243][fg:15] 243 [/fg][/bg][bg:244][fg:15] 244 [/fg][/bg][bg:245][fg:15] 245 [/fg][/bg][bg:246][fg:0] 246 [/fg][/bg][bg:247][fg:0] 247 [/fg][/bg][bg:248][fg:0] 248 [/fg][/bg][bg:249][fg:0] 249 [/fg][/bg][bg:250][fg:0] 250 [/fg][/bg][bg:251][fg:0] 251 [/fg][/bg][bg:252][fg:0] 252 [/fg][/bg][bg:253][fg:0] 253 [/fg][/bg][bg:254][fg:0] 254 [/fg][/bg][bg:255][fg:0] 255 [/fg][/bg]
+
+## palette
+
+A `@palette name ... @end` block declares a name and a set of indexed
+colours, each an `#rrggbb` hex value keyed by its 256-palette index:
+
+```
+@palette ansi
+0 = #000000
+1 = #AA0000
+2 = #00AA00
+15 = #FFFFFF
+@end
+```
+
+`@use palette name` switches every `@canvas` `fg`/`bg` and every numeric
+`[fg:n]`/`[bg:n]` tag *after* it to resolve that index through the named
+palette instead — an index the active palette doesn't define still falls
+through as a raw 256-palette index, same as before palettes existed.
+`@use palette default` switches back to the built-in 16-colour palette (or a
+document's own `@palette default ... @end`, if it declared one) — every
+document starts on `default` before its first `@use`, and a freshly loaded
+document always starts from the built-in colours regardless of what an
+earlier document on screen had switched to. Since terminals can't be trusted
+to render true 24-bit colour reliably, a palette's hex entries are rendered
+through the nearest available 256-colour code rather than a truecolor escape.
+
+@palette candy
+0 = #1B1035
+1 = #FF2E88
+2 = #2EE6D6
+@end
+
+@use palette candy
+
+[fg:1]■[/fg][fg:2]■[/fg] a 2-colour candy palette, [fg:1]index 1[/fg] and
+[fg:2]index 2[/fg].
+
+@use palette default
+
+Back to [fg:1]index 1[/fg] under the default palette.
 
 ## links
 
@@ -284,6 +325,19 @@ as expression-mode `fg:`/`bg:`) and the bare flags `bold`, `italic`,
 Plasma example: a `@canvas` whose every cell is a function of `x`, `y` and
 `frame`, coloured by `sin` maths and cycling on the tick clock — plus a button
 that rewrites the field through a ternary.
+
+@palette plasma
+8 = #0D0887
+9 = #46039F
+10 = #7201A8
+11 = #9C179E
+12 = #BD3786
+13 = #D8576B
+14 = #ED7953
+15 = #EDBC53
+@end
+
+@use palette plasma
 
 @canvas 64x22
 char: ascii ? charAt(" .:-=+*#@", floor((sin(x/7 + frame/18) + sin(y/5 + frame/22) + sin((x + y)/9 + frame/13)) * 2 + frame/12) % 9) : " "

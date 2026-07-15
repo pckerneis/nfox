@@ -1,6 +1,7 @@
 import { styles, visibleLength, wrapToLines } from "../ansi.js";
 import { renderInlineAnsi, renderTableRows, renderCanvasRows } from "./render.js";
 import { evaluate } from "../expr.js";
+import { collectPalettes } from "../palette.js";
 
 const { GRAY, ACCENT, RESET, BOLD, ITALIC } = styles;
 
@@ -56,15 +57,15 @@ function collectFocusables(children, focusables, blockIndex, state) {
     }
 }
 
-function layoutHeading(node, width, state, focus) {
-    const wrapped = wrapToLines(renderInlineAnsi(node.children, state, focus), width);
+function layoutHeading(node, width, state, focus, palette) {
+    const wrapped = wrapToLines(renderInlineAnsi(node.children, state, focus, palette), width);
     return wrapped.map((line, i) => ({
         text: BOLD + (i === 0 ? "#".repeat(node.level) + " " : "") + line + RESET
     }));
 }
 
-function layoutParagraph(node, width, state, focus) {
-    return wrapToLines(renderInlineAnsi(node.children, state, focus), width).map(text => ({ text }));
+function layoutParagraph(node, width, state, focus, palette) {
+    return wrapToLines(renderInlineAnsi(node.children, state, focus, palette), width).map(text => ({ text }));
 }
 
 function layoutHr(width) {
@@ -85,26 +86,26 @@ function layoutCodeBlock(node) {
 
 // Lists get their own hanging indent (the "- "/"  " prefix), independent of
 // any enclosing quote marker, which is applied uniformly afterwards by emit().
-function layoutList(node, width, state, focus, focusables, blockIndex) {
+function layoutList(node, width, state, focus, focusables, blockIndex, palette) {
     const marker = "- ";
     const bodyWidth = Math.max(1, width - marker.length);
 
     return node.items.flatMap(item => {
         collectFocusables(item.children, focusables, blockIndex, state);
-        return wrapToLines(renderInlineAnsi(item.children, state, focus), bodyWidth).map((line, i) => ({
+        return wrapToLines(renderInlineAnsi(item.children, state, focus, palette), bodyWidth).map((line, i) => ({
             text: (i === 0 ? marker : " ".repeat(marker.length)) + line
         }));
     });
 }
 
-function layoutTable(node, state, focus, focusables, blockIndex) {
+function layoutTable(node, state, focus, focusables, blockIndex, palette) {
     node.header.forEach(cell => collectFocusables(cell.children, focusables, blockIndex, state));
     node.rows.forEach(row => row.forEach(cell => collectFocusables(cell.children, focusables, blockIndex, state)));
-    return renderTableRows(node, state, focus).map(text => ({ text }));
+    return renderTableRows(node, state, focus, palette).map(text => ({ text }));
 }
 
-function layoutCanvas(node, state) {
-    return renderCanvasRows(node, state).map(text => ({ text }));
+function layoutCanvas(node, state, palette) {
+    return renderCanvasRows(node, state, palette).map(text => ({ text }));
 }
 
 // Builds the full layout for a given viewport width against a snapshot of
@@ -118,6 +119,12 @@ export function buildLayout(ast, width, state = {}, focus = {}) {
     const lines = [];
     const lineBlocks = [];
     const focusables = [];
+    const palettes = collectPalettes(ast.children);
+    // The palette active at the current point in document order — starts as
+    // "default" and reassigned in place whenever a `usePalette` node is
+    // reached, so every layout call after it (regardless of nesting depth)
+    // picks up the switch, same as a mode switch rather than a scoped value.
+    let activePalette = palettes.default;
 
     // Inserts a blank (or, inside a quote, marker-only) separator between
     // consecutive *visible* siblings — a handler, or a conditional branch
@@ -149,6 +156,17 @@ export function buildLayout(ast, width, state = {}, focus = {}) {
     function emit(node, innerWidth, marker, state) {
         if (node.type === "handler")
             return;
+
+        if (node.type === "palette")
+            return;
+
+        if (node.type === "usePalette") {
+            const target = palettes[node.name];
+            if (!target)
+                throw new Error(`Unknown palette "${node.name}"`);
+            activePalette = target;
+            return;
+        }
 
         if (node.type === "quote") {
             const quoteInnerWidth = Math.max(1, innerWidth - 2);
@@ -196,12 +214,12 @@ export function buildLayout(ast, width, state = {}, focus = {}) {
             collectFocusables(node.children, focusables, blockIndex, state);
 
         const plainLines =
-            node.type === "heading" ? layoutHeading(node, innerWidth, state, focus) :
-            node.type === "paragraph" ? layoutParagraph(node, innerWidth, state, focus) :
+            node.type === "heading" ? layoutHeading(node, innerWidth, state, focus, activePalette) :
+            node.type === "paragraph" ? layoutParagraph(node, innerWidth, state, focus, activePalette) :
             node.type === "hr" ? layoutHr(innerWidth) :
-            node.type === "list" ? layoutList(node, innerWidth, state, focus, focusables, blockIndex) :
-            node.type === "table" ? layoutTable(node, state, focus, focusables, blockIndex) :
-            node.type === "canvas" ? layoutCanvas(node, state) :
+            node.type === "list" ? layoutList(node, innerWidth, state, focus, focusables, blockIndex, activePalette) :
+            node.type === "table" ? layoutTable(node, state, focus, focusables, blockIndex, activePalette) :
+            node.type === "canvas" ? layoutCanvas(node, state, activePalette) :
             null;
 
         if (!plainLines)

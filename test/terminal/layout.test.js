@@ -299,6 +299,36 @@ describe("buildLayout - canvas", () => {
 
 });
 
+describe("buildLayout - palette", () => {
+
+    test("a palette declaration and a usePalette node contribute no lines or blocks", () => {
+        const ast = doc([
+            { type: "palette", name: "custom", colors: { 3: "#FFFFFF" } },
+            { type: "usePalette", name: "custom" },
+            paragraph("after")
+        ]);
+        const layout = buildLayout(ast, 80);
+        assert.deepEqual(layout.lines.map(l => l.text), ["after"]);
+        assert.equal(layout.blocks.length, 1);
+    });
+
+    test("a canvas after @use palette resolves its fg through the palette's nearest 256-colour match", () => {
+        const ast = doc([
+            { type: "palette", name: "custom", colors: { 3: "#FFFFFF" } },
+            { type: "usePalette", name: "custom" },
+            { type: "canvas", width: 1, height: 1, char: { type: "str", value: "#" }, fg: { type: "num", value: 3 }, bg: null }
+        ]);
+        const layout = buildLayout(ast, 80);
+        assert.deepEqual(layout.lines.map(l => l.text), ["\x1b[38;5;15m#\x1b[0m"]);
+    });
+
+    test("throws when @use palette names an undeclared palette", () => {
+        const ast = doc([{ type: "usePalette", name: "nope" }]);
+        assert.throws(() => buildLayout(ast, 80), /Unknown palette "nope"/);
+    });
+
+});
+
 describe("buildLayout - handlers", () => {
 
     test("a handler node contributes no lines or blocks", () => {

@@ -1,5 +1,6 @@
 import { styles, wrapToLines, wrapCodeLines, visibleLength, fgColor, bgColor, fg256, bg256 } from "../ansi.js";
 import { evaluate } from "../expr.js";
+import { collectPalettes, resolvePaletteIndex } from "../palette.js";
 
 const { GRAY, ACCENT, RESET, BOLD, ITALIC, UNDERLINE, STRIKETHROUGH, REVERSE } = styles;
 
@@ -47,33 +48,33 @@ function renderFieldChars(text, focused, caretVisible, caretPos) {
 // carries its own opening code and RESET, so the result stays correct even
 // when later split into independent lines (e.g. by layout.js, which
 // scrolls/clips per line).
-export function renderInlineAnsi(children, state = {}, focus = {}) {
-    return children.map(child => renderInlineNodeAnsi(child, state, focus)).join("");
+export function renderInlineAnsi(children, state = {}, focus = {}, palette) {
+    return children.map(child => renderInlineNodeAnsi(child, state, focus, palette)).join("");
 }
 
-function renderInlineNodeAnsi(node, state, focus = {}) {
+function renderInlineNodeAnsi(node, state, focus = {}, palette) {
     switch (node.type) {
         case "text":
             return node.text;
         case "emphasis":
-            return ITALIC + renderInlineAnsi(node.children, state, focus) + RESET;
+            return ITALIC + renderInlineAnsi(node.children, state, focus, palette) + RESET;
         case "strong":
-            return BOLD + renderInlineAnsi(node.children, state, focus) + RESET;
+            return BOLD + renderInlineAnsi(node.children, state, focus, palette) + RESET;
         case "underline":
-            return UNDERLINE + renderInlineAnsi(node.children, state, focus) + RESET;
+            return UNDERLINE + renderInlineAnsi(node.children, state, focus, palette) + RESET;
         case "strikethrough":
-            return STRIKETHROUGH + renderInlineAnsi(node.children, state, focus) + RESET;
+            return STRIKETHROUGH + renderInlineAnsi(node.children, state, focus, palette) + RESET;
         case "inlineCode":
             return ACCENT + node.text + RESET;
         case "lineBreak":
             return "\n";
         case "colorFg":
-            return fgColor(node.color) + renderInlineAnsi(node.children, state, focus) + RESET;
+            return fgColor(node.color, palette) + renderInlineAnsi(node.children, state, focus, palette) + RESET;
         case "colorBg":
-            return bgColor(node.color) + renderInlineAnsi(node.children, state, focus) + RESET;
+            return bgColor(node.color, palette) + renderInlineAnsi(node.children, state, focus, palette) + RESET;
         case "link": {
             const url = node.urlExpr ? String(evaluate(node.urlExpr, state)) : node.url;
-            return (node.external ? GRAY : ACCENT) + UNDERLINE + (focus.link === url ? REVERSE : "") + renderInlineAnsi(node.children, state, focus) + RESET;
+            return (node.external ? GRAY : ACCENT) + UNDERLINE + (focus.link === url ? REVERSE : "") + renderInlineAnsi(node.children, state, focus, palette) + RESET;
         }
         case "input": {
             const focused = focus.input === node.name;
@@ -136,10 +137,10 @@ function renderTableRow(cells, widths, aligns) {
 // Raw (un-indented) row strings for a table/canvas — shared between this
 // module's single-string renderer and layout.js's per-line layout, each of
 // which applies its own indentation/line-wrapping strategy on top.
-export function renderTableRows(node, state, focus = {}) {
+export function renderTableRows(node, state, focus = {}, palette) {
     const aligns = node.align.map(a => a || "left");
-    const headerCells = node.header.map(cell => renderInlineAnsi(cell.children, state, focus));
-    const bodyCells = node.rows.map(row => row.map(cell => renderInlineAnsi(cell.children, state, focus)));
+    const headerCells = node.header.map(cell => renderInlineAnsi(cell.children, state, focus, palette));
+    const bodyCells = node.rows.map(row => row.map(cell => renderInlineAnsi(cell.children, state, focus, palette)));
     const widths = headerCells.map((cell, i) => Math.max(visibleLength(cell), ...bodyCells.map(row => visibleLength(row[i]))));
 
     return [
@@ -174,7 +175,7 @@ function resolveLiteralCanvasStyle(styles, x, y) {
     return style;
 }
 
-function renderLiteralCanvasRows(node) {
+function renderLiteralCanvasRows(node, palette) {
     const rows = [];
 
     for (let y = 0; y < node.height; y++) {
@@ -182,7 +183,7 @@ function renderLiteralCanvasRows(node) {
         for (let x = 0; x < node.width; x++) {
             const char = (node.rows[y] ?? "")[x] ?? " ";
             const { fg, bg, bold, italic, underline, strikethrough, reverse } = resolveLiteralCanvasStyle(node.styles, x, y);
-            const prefix = (fg !== null ? fg256(fg) : "") + (bg !== null ? bg256(bg) : "")
+            const prefix = (fg !== null ? fg256(resolvePaletteIndex(fg, palette)) : "") + (bg !== null ? bg256(resolvePaletteIndex(bg, palette)) : "")
                 + (bold ? BOLD : "") + (italic ? ITALIC : "") + (underline ? UNDERLINE : "")
                 + (strikethrough ? STRIKETHROUGH : "") + (reverse ? REVERSE : "");
             row += prefix + char + (prefix ? RESET : "");
@@ -193,9 +194,9 @@ function renderLiteralCanvasRows(node) {
     return rows;
 }
 
-export function renderCanvasRows(node, state) {
+export function renderCanvasRows(node, state, palette) {
     if (node.mode === "literal")
-        return renderLiteralCanvasRows(node);
+        return renderLiteralCanvasRows(node, palette);
 
     const rows = [];
 
@@ -207,7 +208,7 @@ export function renderCanvasRows(node, state) {
             const fgValue = node.fg ? evaluate(node.fg, cellState) : null;
             const bgValue = node.bg ? evaluate(node.bg, cellState) : null;
             const needsReset = fgValue !== null || bgValue !== null;
-            row += (fgValue !== null ? fg256(fgValue) : "") + (bgValue !== null ? bg256(bgValue) : "") + char + (needsReset ? RESET : "");
+            row += (fgValue !== null ? fg256(resolvePaletteIndex(fgValue, palette)) : "") + (bgValue !== null ? bg256(resolvePaletteIndex(bgValue, palette)) : "") + char + (needsReset ? RESET : "");
         }
         rows.push(row);
     }
@@ -221,6 +222,12 @@ export function renderCanvasRows(node, state) {
 // interactive terminal, see layout.js.
 export function renderAsAnsi(ast, options = {}) {
     const { indent = 0, width = 80, state = { ...(ast.model ?? {}), frame: 0, time: 0 } } = options;
+    const palettes = collectPalettes(ast.children);
+    // The palette active at the current point in document order — starts as
+    // "default" and reassigned in place whenever a `usePalette` node is
+    // reached, so every render call after it (regardless of nesting depth)
+    // picks up the switch, same as a mode switch rather than a scoped value.
+    let currentPalette = palettes.default;
 
     function wrapText(text, currentIndent) {
         return wrapToLines(text, width, currentIndent).join("\n");
@@ -242,10 +249,10 @@ export function renderAsAnsi(ast, options = {}) {
             case "document":
                 return joinBlocks(node.children.map(child => renderNode(child, currentIndent, false, state)));
             case "heading":
-                const wrappedHeading = wrapText(renderInlineAnsi(node.children, state), currentIndent);
+                const wrappedHeading = wrapText(renderInlineAnsi(node.children, state, {}, currentPalette), currentIndent);
                 return BOLD + "#".repeat(node.level) + " " + wrappedHeading + RESET;
             case "paragraph":
-                return wrapText(renderInlineAnsi(node.children, state), currentIndent);
+                return wrapText(renderInlineAnsi(node.children, state, {}, currentPalette), currentIndent);
             case "text":
             case "emphasis":
             case "strong":
@@ -260,7 +267,7 @@ export function renderAsAnsi(ast, options = {}) {
             case "textarea":
             case "action":
             case "expr":
-                return renderInlineNodeAnsi(node, state);
+                return renderInlineNodeAnsi(node, state, {}, currentPalette);
             case "codeBlock": {
                 const fenceIndent = " ".repeat(currentIndent);
                 const wrappedCodeBlock = wrapCodeLines(node.text, width, currentIndent).join("\n");
@@ -280,14 +287,14 @@ export function renderAsAnsi(ast, options = {}) {
                 const marker = "- ";
                 const bodyIndent = currentIndent + marker.length;
                 return node.items.map(item => {
-                    const lines = wrapText(renderInlineAnsi(item.children, state), bodyIndent).split("\n");
+                    const lines = wrapText(renderInlineAnsi(item.children, state, {}, currentPalette), bodyIndent).split("\n");
                     lines[0] = " ".repeat(currentIndent) + marker + lines[0].slice(bodyIndent);
                     return lines.join("\n");
                 }).join("\n");
             }
             case "table": {
                 const indentStr = " ".repeat(currentIndent);
-                return renderTableRows(node, state).map(row => indentStr + row).join("\n");
+                return renderTableRows(node, state, {}, currentPalette).map(row => indentStr + row).join("\n");
             }
             case "conditional": {
                 const branch = evaluate(node.test, state) ? node.consequent : node.alternate;
@@ -302,10 +309,21 @@ export function renderAsAnsi(ast, options = {}) {
             }
             case "canvas": {
                 const indentStr = " ".repeat(currentIndent);
-                return renderCanvasRows(node, state).map(row => indentStr + row).join("\n");
+                return renderCanvasRows(node, state, currentPalette).map(row => indentStr + row).join("\n");
             }
             case "handler":
                 return null;
+            case "palette":
+                // Declarations are already collected upfront into `palettes`
+                // above — nothing to do at the point they're encountered.
+                return null;
+            case "usePalette": {
+                const target = palettes[node.name];
+                if (!target)
+                    throw new Error(`Unknown palette "${node.name}"`);
+                currentPalette = target;
+                return null;
+            }
             default:
                 throw new Error(`Unknown node type: ${node.type}`);
         }

@@ -208,7 +208,7 @@ const TableParser = {
 // raw (unparsed) lines up to the matching `@end`, tracking nesting depth so
 // an inner directive's own `@else`/`@end` doesn't get mistaken for this
 // block's terminator. `withElse` additionally splits on a same-depth `@else`.
-const OPENING_DIRECTIVE_PATTERN = /^@(if|on|canvas|for|style)\b/;
+const OPENING_DIRECTIVE_PATTERN = /^@(if|on|canvas|for|style|palette)\b/;
 
 function readDirectiveBody(cursor, { withElse = false } = {}) {
 
@@ -473,6 +473,79 @@ const CanvasParser = {
 
 };
 
+const PALETTE_PATTERN = /^@palette\s+(\S+)\s*$/;
+const PALETTE_COLOR_LINE_PATTERN = /^(\d{1,3})\s*=\s*(#[0-9A-Fa-f]{6})\s*$/;
+
+// `@palette name ... @end` declares a name -> {index: hex} colour table
+// (indices are raw 256-palette indices, the same numbering as `@canvas`'s
+// `fg:`/`bg:` expressions and the `[fg:n]`/`[bg:n]` inline tags). Every
+// declaration in a document is collected upfront regardless of where it
+// sits (see collectPalettes in palette.js), so a `@use palette` earlier in
+// the document can still reach one declared later.
+const PaletteParser = {
+
+    name: "palette",
+
+    match(cursor) {
+        return PALETTE_PATTERN.test(cursor.peek().trim());
+    },
+
+    parse(cursor) {
+
+        const lineNo = cursor.line;
+        const [, name] = cursor.next().trim().match(PALETTE_PATTERN);
+        const { consequent } = readDirectiveBody(cursor);
+
+        const colors = {};
+
+        for (const raw of consequent) {
+            if (raw.trim() === "")
+                continue;
+
+            const match = raw.trim().match(PALETTE_COLOR_LINE_PATTERN);
+
+            if (!match)
+                throw new Error(`Unexpected line in @palette block: "${raw}" (line ${lineNo + 1})`);
+
+            const [, index, hex] = match;
+
+            if (Number(index) > 255)
+                throw new Error(`Palette index out of range: "${index}" (line ${lineNo + 1})`);
+
+            colors[Number(index)] = hex.toUpperCase();
+        }
+
+        return {
+            type: "palette",
+            name,
+            colors
+        };
+    }
+
+};
+
+const USE_PALETTE_PATTERN = /^@use\s+palette\s+(\S+)\s*$/;
+
+// `@use palette name` switches every later `@canvas`/`[fg:n]`/`[bg:n]`
+// numeric colour to resolve through that palette instead of whatever was
+// active before it — positional, like a mode switch, rather than scoped to
+// any enclosing block. `@use palette default` switches back to the
+// (possibly user-overridden) default palette.
+const UsePaletteParser = {
+
+    name: "usePalette",
+
+    match(cursor) {
+        return USE_PALETTE_PATTERN.test(cursor.peek().trim());
+    },
+
+    parse(cursor) {
+        const [, name] = cursor.next().trim().match(USE_PALETTE_PATTERN);
+        return { type: "usePalette", name };
+    }
+
+};
+
 // Every block parser except the paragraph catch-all — reused by
 // ParagraphParser to know when to stop (mirrors how TextParser stops at any
 // `specialInlineParsers` match) so a line that merely *looks* like the start
@@ -489,7 +562,9 @@ const specialBlockParsers = [
     ConditionalParser,
     LoopParser,
     HandlerParser,
-    CanvasParser
+    CanvasParser,
+    PaletteParser,
+    UsePaletteParser
 ];
 
 const ParagraphParser = {
