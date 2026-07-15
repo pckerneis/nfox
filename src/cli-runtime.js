@@ -497,7 +497,11 @@ export function runCli(filePath, { screen = createScreen(), openExternal = openE
         scrollY = clampScroll({ contentSize: layout.height, viewportSize: rows, offset: scrollY });
         resetFocusIfOutOfView();
         const verticalBar = computeScrollbar({ contentSize: layout.height, viewportSize: rows, offset: scrollY });
-        const verticalThumb = renderVerticalScrollbar(verticalBar);
+        // A background-filled space, not a "█" glyph, for the thumb: a
+        // terminal with extra line spacing leaves a visible seam between
+        // stacked block glyphs, but a cell's background fill covers that
+        // spacing too, so consecutive thumb rows read as one solid bar.
+        const verticalThumb = renderVerticalScrollbar(verticalBar, { thumbChar: styles.GRAY_BG + " " + styles.RESET, trackChar: styles.GRAY + "│" + styles.RESET });
 
         const outputLines = [];
         for (let row = 0; row < rows; row++) {

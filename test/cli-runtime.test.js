@@ -278,6 +278,19 @@ describe("runCli - focus and viewport", () => {
         assert.match(fake.visibleText(), /bottom button/);
     });
 
+    test("the vertical scrollbar's thumb is a background-filled cell, not a block glyph", () => {
+        const filler = Array.from({ length: 20 }, (_, i) => `filler ${i}`).join("\n\n");
+        const filePath = writeDoc("scrollbar-thumb.nfox", filler);
+
+        const fake = createFakeScreen({ rows: 5 });
+        runCli(filePath, { screen: fake.screen });
+
+        // A background fill (not the "█" glyph) so a terminal with line
+        // spacing doesn't show a seam between stacked thumb rows.
+        assert.match(fake.rawText(), /\x1b\[100m \x1b\[0m/);
+        assert.doesNotMatch(fake.rawText(), /█/);
+    });
+
 });
 
 describe("runCli - links", () => {

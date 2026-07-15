@@ -2,6 +2,7 @@ import { normalizePaletteIndex, resolvePaletteIndex } from "./palette.js";
 
 export const styles = {
     GRAY: "\x1b[90m",
+    GRAY_BG: "\x1b[100m",
     ACCENT: "\x1b[36m",
     RESET: "\x1b[0m",
     BOLD: "\x1b[1m",
