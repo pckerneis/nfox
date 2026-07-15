@@ -203,11 +203,12 @@ const TableParser = {
 
 };
 
-// Shared line-collector for the `@if`/`@on`/`@canvas` directive blocks: reads
+// Shared line-collector for the `@if`/`@on`/`@canvas`/`@for` directive blocks
+// (plus the `@style` sub-block nested inside a literal-mode `@canvas`): reads
 // raw (unparsed) lines up to the matching `@end`, tracking nesting depth so
 // an inner directive's own `@else`/`@end` doesn't get mistaken for this
 // block's terminator. `withElse` additionally splits on a same-depth `@else`.
-const OPENING_DIRECTIVE_PATTERN = /^@(if|on|canvas|for)\b/;
+const OPENING_DIRECTIVE_PATTERN = /^@(if|on|canvas|for|style)\b/;
 
 function readDirectiveBody(cursor, { withElse = false } = {}) {
 
@@ -338,8 +339,79 @@ const HandlerParser = {
 
 };
 
-const CANVAS_PATTERN = /^@canvas\s+(\d+)x(\d+)\s*$/;
+const CANVAS_PATTERN = /^@canvas\s+(\d+)x(\d+)(?:\s+mode=([a-z]+))?\s*$/;
 const CANVAS_PROPERTY_PATTERN = /^(char|fg|bg):\s*(.+)$/;
+const CANVAS_STYLE_LINE_PATTERN = /^(\d+),(\d+),(\d+),(\d+):\s*(.+)$/;
+const CANVAS_STYLE_FLAGS = ["bold", "italic", "underline", "strikethrough", "reverse"];
+
+// Parses the `x,y,w,h: modifiers` lines inside a literal-mode canvas's
+// `@style` sub-block into rectangular overlays. `modifiers` is a
+// space-separated mix of `fg=<n>`/`bg=<n>` (256-palette indices, same as the
+// expression-mode canvas's `fg:`/`bg:`) and bare style flags.
+function parseCanvasStyles(lines, lineNo) {
+    return lines.map(raw => {
+        const match = raw.trim().match(CANVAS_STYLE_LINE_PATTERN);
+
+        if (!match)
+            throw new Error(`Unexpected line in @style block: "${raw}" (line ${lineNo + 1})`);
+
+        const [, x, y, w, h, modifiersText] = match;
+        const style = { x: Number(x), y: Number(y), w: Number(w), h: Number(h), fg: null, bg: null };
+
+        for (const flag of CANVAS_STYLE_FLAGS)
+            style[flag] = false;
+
+        for (const token of modifiersText.trim().split(/\s+/)) {
+            const colorMatch = token.match(/^(fg|bg)=(\d+)$/);
+
+            if (colorMatch)
+                style[colorMatch[1]] = Number(colorMatch[2]);
+            else if (CANVAS_STYLE_FLAGS.includes(token))
+                style[token] = true;
+            else
+                throw new Error(`Unknown format modifier "${token}" (line ${lineNo + 1})`);
+        }
+
+        return style;
+    });
+}
+
+// A literal-mode canvas's body is verbatim text (one row per line, padded or
+// truncated to `width`) followed by an optional `@style` sub-block. Its
+// `@end` is already folded into `consequent` by readDirectiveBody (which
+// treats `@style` as an opening directive so that `@end` isn't mistaken for
+// the outer canvas's own terminator), so it's stripped back off here.
+function parseLiteralCanvasBody(consequent, width, height, lineNo) {
+    const styleIndex = consequent.findIndex(raw => raw.trim() === "@style");
+    const gridLines = styleIndex === -1 ? consequent : consequent.slice(0, styleIndex);
+
+    if (gridLines.length > height)
+        throw new Error(`@canvas literal grid has more rows than its declared height (line ${lineNo + 1})`);
+
+    let styles = [];
+
+    if (styleIndex !== -1) {
+        const rest = consequent.slice(styleIndex + 1);
+        const endIndex = rest.findIndex(raw => raw.trim() === "@end");
+
+        if (endIndex === -1)
+            throw new Error(`@style block is missing an "@end" (line ${lineNo + 1})`);
+
+        if (rest.slice(endIndex + 1).some(raw => raw.trim() !== ""))
+            throw new Error(`Unexpected content after @style block (line ${lineNo + 1})`);
+
+        styles = parseCanvasStyles(rest.slice(0, endIndex), lineNo);
+    }
+
+    const rows = [];
+
+    for (let y = 0; y < height; y++) {
+        const raw = gridLines[y] ?? "";
+        rows.push(raw.length >= width ? raw.slice(0, width) : raw.padEnd(width, " "));
+    }
+
+    return { rows, styles };
+}
 
 const CanvasParser = {
 
@@ -352,8 +424,24 @@ const CanvasParser = {
     parse(cursor) {
 
         const lineNo = cursor.line;
-        const [, width, height] = cursor.next().trim().match(CANVAS_PATTERN);
+        const [, width, height, mode] = cursor.next().trim().match(CANVAS_PATTERN);
         const { consequent } = readDirectiveBody(cursor);
+
+        if (mode && mode !== "literal")
+            throw new Error(`Unknown @canvas mode "${mode}" (line ${lineNo + 1})`);
+
+        if (mode === "literal") {
+            const { rows, styles } = parseLiteralCanvasBody(consequent, Number(width), Number(height), lineNo);
+
+            return {
+                type: "canvas",
+                mode: "literal",
+                width: Number(width),
+                height: Number(height),
+                rows,
+                styles
+            };
+        }
 
         const exprs = { char: null, fg: null, bg: null };
 

@@ -347,3 +347,62 @@ describe("parseDocument - canvas", () => {
     });
 
 });
+
+describe("parseDocument - canvas literal mode", () => {
+
+    test("parses a literal-mode canvas's rows verbatim, padded to width", () => {
+        const ast = parseDocument("@canvas 10x2 mode=literal\n#####\n#DEMO#\n@end");
+        const canvas = ast.children[0];
+        assert.equal(canvas.type, "canvas");
+        assert.equal(canvas.mode, "literal");
+        assert.equal(canvas.width, 10);
+        assert.equal(canvas.height, 2);
+        assert.deepEqual(canvas.rows, ["#####     ", "#DEMO#    "]);
+        assert.deepEqual(canvas.styles, []);
+    });
+
+    test("parses a trailing @style sub-block into rectangle overlays", () => {
+        const ast = parseDocument([
+            "@canvas 10x2 mode=literal",
+            "##########",
+            "#  DEMO  #",
+            "@style",
+            "0,0,10,1: fg=1",
+            "2,1,6,1: fg=3 bold",
+            "@end",
+            "@end"
+        ].join("\n"));
+        const canvas = ast.children[0];
+        assert.deepEqual(canvas.rows, ["##########", "#  DEMO  #"]);
+        assert.deepEqual(canvas.styles, [
+            { x: 0, y: 0, w: 10, h: 1, fg: 1, bg: null, bold: false, italic: false, underline: false, strikethrough: false, reverse: false },
+            { x: 2, y: 1, w: 6, h: 1, fg: 3, bg: null, bold: true, italic: false, underline: false, strikethrough: false, reverse: false }
+        ]);
+    });
+
+    test("throws on an unrecognized line inside @style", () => {
+        assert.throws(
+            () => parseDocument("@canvas 4x1 mode=literal\n####\n@style\nbogus\n@end\n@end"),
+            /Unexpected line in @style block/
+        );
+    });
+
+    test("throws on an unknown format modifier", () => {
+        assert.throws(
+            () => parseDocument("@canvas 4x1 mode=literal\n####\n@style\n0,0,4,1: sparkle\n@end\n@end"),
+            /Unknown format modifier "sparkle"/
+        );
+    });
+
+    test("throws when the literal grid has more rows than the declared height", () => {
+        assert.throws(
+            () => parseDocument("@canvas 4x1 mode=literal\n####\n####\n@end"),
+            /more rows than its declared height/
+        );
+    });
+
+    test("throws on an unknown @canvas mode", () => {
+        assert.throws(() => parseDocument("@canvas 4x1 mode=bogus\n####\n@end"), /Unknown @canvas mode "bogus"/);
+    });
+
+});

@@ -151,7 +151,52 @@ export function renderTableRows(node, state, focus = {}) {
     ];
 }
 
+// Merges every `@style` rectangle covering (x, y) into one cell style —
+// later rectangles win on fg/bg (only where they actually set one), while
+// style flags simply accumulate (once on from any covering rectangle, stays
+// on for that cell).
+function resolveLiteralCanvasStyle(styles, x, y) {
+    const style = { fg: null, bg: null, bold: false, italic: false, underline: false, strikethrough: false, reverse: false };
+
+    for (const rect of styles) {
+        if (x < rect.x || x >= rect.x + rect.w || y < rect.y || y >= rect.y + rect.h)
+            continue;
+
+        if (rect.fg !== null) style.fg = rect.fg;
+        if (rect.bg !== null) style.bg = rect.bg;
+        style.bold ||= rect.bold;
+        style.italic ||= rect.italic;
+        style.underline ||= rect.underline;
+        style.strikethrough ||= rect.strikethrough;
+        style.reverse ||= rect.reverse;
+    }
+
+    return style;
+}
+
+function renderLiteralCanvasRows(node) {
+    const rows = [];
+
+    for (let y = 0; y < node.height; y++) {
+        let row = "";
+        for (let x = 0; x < node.width; x++) {
+            const char = (node.rows[y] ?? "")[x] ?? " ";
+            const { fg, bg, bold, italic, underline, strikethrough, reverse } = resolveLiteralCanvasStyle(node.styles, x, y);
+            const prefix = (fg !== null ? fg256(fg) : "") + (bg !== null ? bg256(bg) : "")
+                + (bold ? BOLD : "") + (italic ? ITALIC : "") + (underline ? UNDERLINE : "")
+                + (strikethrough ? STRIKETHROUGH : "") + (reverse ? REVERSE : "");
+            row += prefix + char + (prefix ? RESET : "");
+        }
+        rows.push(row);
+    }
+
+    return rows;
+}
+
 export function renderCanvasRows(node, state) {
+    if (node.mode === "literal")
+        return renderLiteralCanvasRows(node);
+
     const rows = [];
 
     for (let y = 0; y < node.height; y++) {

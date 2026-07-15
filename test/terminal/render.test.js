@@ -313,6 +313,28 @@ describe("renderAsAnsi", () => {
         ]);
     });
 
+    test("renders a literal-mode canvas verbatim with @style rectangle overlays", () => {
+        const ast = {
+            type: "document",
+            children: [{
+                type: "canvas",
+                mode: "literal",
+                width: 4,
+                height: 2,
+                rows: ["####", "#AB#"],
+                styles: [
+                    { x: 0, y: 0, w: 4, h: 1, fg: 1, bg: null, bold: false, italic: false, underline: false, strikethrough: false, reverse: false },
+                    { x: 1, y: 1, w: 2, h: 1, fg: null, bg: null, bold: true, italic: false, underline: false, strikethrough: false, reverse: false }
+                ]
+            }]
+        };
+        const result = renderAsAnsi(ast);
+        assert.deepEqual(result.split("\n"), [
+            "\x1b[38;5;1m#\x1b[0m\x1b[38;5;1m#\x1b[0m\x1b[38;5;1m#\x1b[0m\x1b[38;5;1m#\x1b[0m",
+            "#\x1b[1mA\x1b[0m\x1b[1mB\x1b[0m#"
+        ]);
+    });
+
     test("a handler node renders nothing and does not leave a stray blank section", () => {
         const ast = {
             type: "document",
