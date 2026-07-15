@@ -33,10 +33,13 @@ const { RESET } = styles;
 // (`{ type: "scroll", blockIndex }`, referencing the `blocks` entry above),
 // `[input:name]` fields (`{ type: "input", name }`), `[action:id|label]`
 // buttons (`{ type: "action", id, label }`), and `[label](url)` links
-// (`{ type: "link", url, external }`). `state`/`focus` (the live app state
-// and `{ input, action, link }` naming whichever one is currently focused)
-// flow into every inline render so `{expr}`/conditionals show live values and
-// the focused input/action/link is highlighted in place — nothing about
+// (`{ type: "link", url, external, node }` — `node` is the link's own AST
+// node, kept so focus can be matched by instance rather than by URL; two
+// links to the same target must be focusable independently). `state`/`focus`
+// (the live app state and `{ input, action, link }` naming whichever one is
+// currently focused, `link` holding that same node reference) flow into
+// every inline render so `{expr}`/conditionals show live values and the
+// focused input/action/link is highlighted in place — nothing about
 // *finding* them needs a second pass over the tree.
 
 // `state` is only needed to resolve a computed link target (`urlExpr`, from
@@ -52,7 +55,7 @@ function collectFocusables(children, focusables, blockIndex, state) {
             focusables.push({ type: "action", id: child.id, label: child.label, blockIndex });
         else if (child.type === "link") {
             const url = child.urlExpr ? String(evaluate(child.urlExpr, state)) : child.url;
-            focusables.push({ type: "link", url, external: child.external, blockIndex });
+            focusables.push({ type: "link", url, external: child.external, blockIndex, node: child });
         } else if (child.children)
             collectFocusables(child.children, focusables, blockIndex, state);
     }

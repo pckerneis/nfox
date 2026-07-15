@@ -416,9 +416,10 @@ describe("buildLayout - focusables", () => {
     });
 
     test("collects a link", () => {
-        const ast = doc([{ type: "paragraph", children: [{ type: "link", url: "/", external: false, children: [text("home")] }] }]);
+        const linkNode = { type: "link", url: "/", external: false, children: [text("home")] };
+        const ast = doc([{ type: "paragraph", children: [linkNode] }]);
         const layout = buildLayout(ast, 80);
-        assert.deepEqual(layout.focusables, [{ type: "link", url: "/", external: false, blockIndex: 0 }]);
+        assert.deepEqual(layout.focusables, [{ type: "link", url: "/", external: false, blockIndex: 0, node: linkNode }]);
     });
 
     test("collects input/action inside table cells and list items", () => {
@@ -483,11 +484,24 @@ describe("buildLayout - focusables", () => {
     });
 
     test("highlights the focused link with the link-focus theme colour", () => {
-        const ast = doc([{ type: "paragraph", children: [{ type: "link", url: "/", external: false, children: [text("home")] }] }]);
+        const linkNode = { type: "link", url: "/", external: false, children: [text("home")] };
+        const ast = doc([{ type: "paragraph", children: [linkNode] }]);
         const plain = buildLayout(ast, 80);
-        const focused = buildLayout(ast, 80, {}, { link: "/" });
+        const focused = buildLayout(ast, 80, {}, { link: linkNode });
         assert.ok(!plain.lines[0].text.includes(FOCUS_STYLE));
         assert.ok(focused.lines[0].text.includes(FOCUS_STYLE));
+    });
+
+    test("focusing one link does not highlight another link sharing the same target", () => {
+        const firstLink = { type: "link", url: "/", external: false, children: [text("home")] };
+        const secondLink = { type: "link", url: "/", external: false, children: [text("also home")] };
+        const ast = doc([
+            { type: "paragraph", children: [firstLink] },
+            { type: "paragraph", children: [secondLink] }
+        ]);
+        const focused = buildLayout(ast, 80, {}, { link: firstLink });
+        assert.ok(focused.lines[0].text.includes(FOCUS_STYLE));
+        assert.ok(!focused.lines[1].text.includes(FOCUS_STYLE));
     });
 
 });

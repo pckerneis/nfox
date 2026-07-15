@@ -73,7 +73,7 @@ function renderInlineNodeAnsi(node, state, focus = {}, palette, theme) {
             return bgColor(node.color, palette) + renderInlineAnsi(node.children, state, focus, palette, theme) + RESET;
         case "link": {
             const url = node.urlExpr ? String(evaluate(node.urlExpr, state)) : node.url;
-            const focused = focus.link === url;
+            const focused = focus.link === node;
             const role = node.external ? (focused ? "link-external-focus" : "link-external") : (focused ? "link-focus" : "link");
             return styleToAnsi(resolveThemeStyle(theme, role), palette) + renderInlineAnsi(node.children, state, focus, palette, theme) + RESET;
         }
