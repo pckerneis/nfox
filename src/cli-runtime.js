@@ -342,7 +342,7 @@ export function runCli(filePath, { screen = createScreen(), openExternal = openE
         if (entry?.type === "input") return { input: entry.name, caretVisible, caretPos: resolvedCaretPos(entry.name) };
         if (entry?.type === "textarea") return { textarea: entry.name, caretVisible, caretPos: resolvedCaretPos(entry.name) };
         if (entry?.type === "action") return { action: entry.id };
-        if (entry?.type === "link") return { link: entry.node };
+        if (entry?.type === "link") return { link: { blockIndex: entry.blockIndex, node: entry.node } };
         return {};
     }
 

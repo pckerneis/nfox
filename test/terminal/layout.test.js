@@ -487,7 +487,7 @@ describe("buildLayout - focusables", () => {
         const linkNode = { type: "link", url: "/", external: false, children: [text("home")] };
         const ast = doc([{ type: "paragraph", children: [linkNode] }]);
         const plain = buildLayout(ast, 80);
-        const focused = buildLayout(ast, 80, {}, { link: linkNode });
+        const focused = buildLayout(ast, 80, {}, { link: { blockIndex: 0, node: linkNode } });
         assert.ok(!plain.lines[0].text.includes(FOCUS_STYLE));
         assert.ok(focused.lines[0].text.includes(FOCUS_STYLE));
     });
@@ -499,7 +499,23 @@ describe("buildLayout - focusables", () => {
             { type: "paragraph", children: [firstLink] },
             { type: "paragraph", children: [secondLink] }
         ]);
-        const focused = buildLayout(ast, 80, {}, { link: firstLink });
+        const focused = buildLayout(ast, 80, {}, { link: { blockIndex: 0, node: firstLink } });
+        assert.ok(focused.lines[0].text.includes(FOCUS_STYLE));
+        assert.ok(!focused.lines[1].text.includes(FOCUS_STYLE));
+    });
+
+    // A `@for` loop re-renders the very same link AST node once per
+    // iteration — node identity alone can't tell those iterations apart, so
+    // focus must also key off blockIndex (fresh per iteration).
+    test("focusing one loop iteration's link does not highlight another iteration's link, even though both share the same AST node", () => {
+        const linkNode = { type: "link", url: "/", external: false, children: [text("home")] };
+        const ast = doc([{
+            type: "loop",
+            itemName: "item",
+            iterable: { type: "ident", name: "items" },
+            children: [{ type: "paragraph", children: [linkNode] }]
+        }]);
+        const focused = buildLayout(ast, 80, { items: [1, 2] }, { link: { blockIndex: 0, node: linkNode } });
         assert.ok(focused.lines[0].text.includes(FOCUS_STYLE));
         assert.ok(!focused.lines[1].text.includes(FOCUS_STYLE));
     });

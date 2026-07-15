@@ -33,14 +33,18 @@ const { RESET } = styles;
 // (`{ type: "scroll", blockIndex }`, referencing the `blocks` entry above),
 // `[input:name]` fields (`{ type: "input", name }`), `[action:id|label]`
 // buttons (`{ type: "action", id, label }`), and `[label](url)` links
-// (`{ type: "link", url, external, node }` — `node` is the link's own AST
-// node, kept so focus can be matched by instance rather than by URL; two
-// links to the same target must be focusable independently). `state`/`focus`
-// (the live app state and `{ input, action, link }` naming whichever one is
-// currently focused, `link` holding that same node reference) flow into
-// every inline render so `{expr}`/conditionals show live values and the
-// focused input/action/link is highlighted in place — nothing about
-// *finding* them needs a second pass over the tree.
+// (`{ type: "link", url, external, blockIndex, node }` — `node` is the
+// link's own AST node, kept so focus can be matched by instance rather than
+// by URL, since two links to the same target must be focusable
+// independently; `node` alone isn't quite enough, though, because a `@for`
+// loop re-renders the very same link node once per iteration, so `blockIndex`
+// — fresh per iteration, same as for any other block — is paired with it to
+// tell those iterations apart). `state`/`focus` (the live app state and
+// `{ input, action, link }` naming whichever one is currently focused, `link`
+// holding that same `{ blockIndex, node }` pair) flow into every inline
+// render so `{expr}`/conditionals show live values and the focused
+// input/action/link is highlighted in place — nothing about *finding* them
+// needs a second pass over the tree.
 
 // `state` is only needed to resolve a computed link target (`urlExpr`, from
 // a URL that's a single `{expr}` rather than a literal address) into a
@@ -61,17 +65,17 @@ function collectFocusables(children, focusables, blockIndex, state) {
     }
 }
 
-function layoutHeading(node, width, state, focus, palette, theme) {
-    const wrapped = wrapToLines(renderInlineAnsi(node.children, state, focus, palette, theme), width);
+function layoutHeading(node, width, state, focus, palette, theme, blockIndex) {
+    const wrapped = wrapToLines(renderInlineAnsi(node.children, state, focus, palette, theme, blockIndex), width);
     const prefix = styleToAnsi(resolveThemeStyle(theme, "heading"), palette);
     return wrapped.map((line, i) => ({
         text: prefix + (i === 0 ? "#".repeat(node.level) + " " : "") + line + RESET
     }));
 }
 
-function layoutParagraph(node, width, state, focus, palette, theme) {
+function layoutParagraph(node, width, state, focus, palette, theme, blockIndex) {
     const prefix = styleToAnsi(resolveBaseTextStyle(theme), palette);
-    return wrapToLines(renderInlineAnsi(node.children, state, focus, palette, theme), width)
+    return wrapToLines(renderInlineAnsi(node.children, state, focus, palette, theme, blockIndex), width)
         .map(text => ({ text: prefix ? prefix + text + RESET : text }));
 }
 
@@ -102,7 +106,7 @@ function layoutList(node, width, state, focus, focusables, blockIndex, palette, 
 
     return node.items.flatMap(item => {
         collectFocusables(item.children, focusables, blockIndex, state);
-        return wrapToLines(renderInlineAnsi(item.children, state, focus, palette, theme), bodyWidth).map((line, i) => ({
+        return wrapToLines(renderInlineAnsi(item.children, state, focus, palette, theme, blockIndex), bodyWidth).map((line, i) => ({
             text: (i === 0 ? marker : " ".repeat(marker.length)) + (prefix ? prefix + line + RESET : line)
         }));
     });
@@ -111,7 +115,7 @@ function layoutList(node, width, state, focus, focusables, blockIndex, palette, 
 function layoutTable(node, state, focus, focusables, blockIndex, palette, theme) {
     node.header.forEach(cell => collectFocusables(cell.children, focusables, blockIndex, state));
     node.rows.forEach(row => row.forEach(cell => collectFocusables(cell.children, focusables, blockIndex, state)));
-    return renderTableRows(node, state, focus, palette, theme).map(text => ({ text }));
+    return renderTableRows(node, state, focus, palette, theme, blockIndex).map(text => ({ text }));
 }
 
 function layoutCanvas(node, state, palette) {
@@ -239,8 +243,8 @@ export function buildLayout(ast, width, state = {}, focus = {}) {
             collectFocusables(node.children, focusables, blockIndex, state);
 
         const plainLines =
-            node.type === "heading" ? layoutHeading(node, innerWidth, state, focus, activePalette, activeTheme) :
-            node.type === "paragraph" ? layoutParagraph(node, innerWidth, state, focus, activePalette, activeTheme) :
+            node.type === "heading" ? layoutHeading(node, innerWidth, state, focus, activePalette, activeTheme, blockIndex) :
+            node.type === "paragraph" ? layoutParagraph(node, innerWidth, state, focus, activePalette, activeTheme, blockIndex) :
             node.type === "hr" ? layoutHr(innerWidth, activePalette, activeTheme) :
             node.type === "list" ? layoutList(node, innerWidth, state, focus, focusables, blockIndex, activePalette, activeTheme) :
             node.type === "table" ? layoutTable(node, state, focus, focusables, blockIndex, activePalette, activeTheme) :

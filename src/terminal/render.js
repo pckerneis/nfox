@@ -41,12 +41,16 @@ function renderFieldChars(text, focused, caretVisible, caretPos, fieldStyle, fie
 // runtime is the only caller that ever passes a non-empty one. Each span
 // carries its own opening code and RESET, so the result stays correct even
 // when later split into independent lines (e.g. by layout.js, which
-// scrolls/clips per line).
-export function renderInlineAnsi(children, state = {}, focus = {}, palette, theme) {
-    return children.map(child => renderInlineNodeAnsi(child, state, focus, palette, theme)).join("");
+// scrolls/clips per line). `blockIndex` (the enclosing block's index, from
+// layout.js) is threaded through purely so a focused link can be matched by
+// {blockIndex, node} rather than by node alone — a `@for` loop re-renders the
+// same link node once per iteration, so node identity alone can't tell those
+// iterations apart, but each does get its own blockIndex.
+export function renderInlineAnsi(children, state = {}, focus = {}, palette, theme, blockIndex) {
+    return children.map(child => renderInlineNodeAnsi(child, state, focus, palette, theme, blockIndex)).join("");
 }
 
-function renderInlineNodeAnsi(node, state, focus = {}, palette, theme) {
+function renderInlineNodeAnsi(node, state, focus = {}, palette, theme, blockIndex) {
     switch (node.type) {
         case "text":
             // The theme's "text"/"background" roles are applied once per
@@ -56,26 +60,26 @@ function renderInlineNodeAnsi(node, state, focus = {}, palette, theme) {
             // beyond whatever its enclosing context already established.
             return node.text;
         case "emphasis":
-            return ITALIC + renderInlineAnsi(node.children, state, focus, palette, theme) + RESET;
+            return ITALIC + renderInlineAnsi(node.children, state, focus, palette, theme, blockIndex) + RESET;
         case "strong":
-            return BOLD + renderInlineAnsi(node.children, state, focus, palette, theme) + RESET;
+            return BOLD + renderInlineAnsi(node.children, state, focus, palette, theme, blockIndex) + RESET;
         case "underline":
-            return UNDERLINE + renderInlineAnsi(node.children, state, focus, palette, theme) + RESET;
+            return UNDERLINE + renderInlineAnsi(node.children, state, focus, palette, theme, blockIndex) + RESET;
         case "strikethrough":
-            return STRIKETHROUGH + renderInlineAnsi(node.children, state, focus, palette, theme) + RESET;
+            return STRIKETHROUGH + renderInlineAnsi(node.children, state, focus, palette, theme, blockIndex) + RESET;
         case "inlineCode":
             return styleToAnsi(resolveThemeStyle(theme, "code"), palette) + node.text + RESET;
         case "lineBreak":
             return "\n";
         case "colorFg":
-            return fgColor(node.color, palette) + renderInlineAnsi(node.children, state, focus, palette, theme) + RESET;
+            return fgColor(node.color, palette) + renderInlineAnsi(node.children, state, focus, palette, theme, blockIndex) + RESET;
         case "colorBg":
-            return bgColor(node.color, palette) + renderInlineAnsi(node.children, state, focus, palette, theme) + RESET;
+            return bgColor(node.color, palette) + renderInlineAnsi(node.children, state, focus, palette, theme, blockIndex) + RESET;
         case "link": {
             const url = node.urlExpr ? String(evaluate(node.urlExpr, state)) : node.url;
-            const focused = focus.link === node;
+            const focused = !!focus.link && focus.link.node === node && focus.link.blockIndex === blockIndex;
             const role = node.external ? (focused ? "link-external-focus" : "link-external") : (focused ? "link-focus" : "link");
-            return styleToAnsi(resolveThemeStyle(theme, role), palette) + renderInlineAnsi(node.children, state, focus, palette, theme) + RESET;
+            return styleToAnsi(resolveThemeStyle(theme, role), palette) + renderInlineAnsi(node.children, state, focus, palette, theme, blockIndex) + RESET;
         }
         case "input": {
             const focused = focus.input === node.name;
@@ -144,10 +148,10 @@ function renderTableRow(cells, widths, aligns) {
 // Raw (un-indented) row strings for a table/canvas — shared between this
 // module's single-string renderer and layout.js's per-line layout, each of
 // which applies its own indentation/line-wrapping strategy on top.
-export function renderTableRows(node, state, focus = {}, palette, theme) {
+export function renderTableRows(node, state, focus = {}, palette, theme, blockIndex) {
     const aligns = node.align.map(a => a || "left");
-    const headerCells = node.header.map(cell => renderInlineAnsi(cell.children, state, focus, palette, theme));
-    const bodyCells = node.rows.map(row => row.map(cell => renderInlineAnsi(cell.children, state, focus, palette, theme)));
+    const headerCells = node.header.map(cell => renderInlineAnsi(cell.children, state, focus, palette, theme, blockIndex));
+    const bodyCells = node.rows.map(row => row.map(cell => renderInlineAnsi(cell.children, state, focus, palette, theme, blockIndex)));
     const widths = headerCells.map((cell, i) => Math.max(visibleLength(cell), ...bodyCells.map(row => visibleLength(row[i]))));
 
     return [
