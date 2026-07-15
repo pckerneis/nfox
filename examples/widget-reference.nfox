@@ -28,12 +28,12 @@ inserts a line break without starting a new paragraph.
 ## emphasis
 
 Wrap text in:
-- `*asterisks*` for *emphasis*
-- `**double asterisks**` for **strong** text
-- `_underscores_` for _underline_
-- `~tildes~` for ~strikethrough~.
+- `*asterisks*` or `[i]...[/i]` for *emphasis*
+- `**double asterisks**` or `[b]...[/b]` for **strong** text
+- `[u]...[/u]` for [u]underline[/u]
+- `[s]...[/s]` for [s]strikethrough[/s]
 
-Escape a marker with a backslash (`\*`, `\_`, `\~`) to use it literally instead.
+Escape a marker with a backslash (`\*` for asterisks, `\[` for tags) to use it literally instead.
 
 ## lists
 

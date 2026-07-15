@@ -236,7 +236,7 @@ describe("parseDocument - inline parsing", () => {
     });
 
     test("parses underline", () => {
-        const ast = parseDocument("_underline_");
+        const ast = parseDocument("[u]underline[/u]");
         assert.deepEqual(ast.children[0].children[0], {
             type: "underline",
             children: [{ type: "text", text: "underline" }]
@@ -244,10 +244,26 @@ describe("parseDocument - inline parsing", () => {
     });
 
     test("parses strikethrough", () => {
-        const ast = parseDocument("~strikethrough~");
+        const ast = parseDocument("[s]strikethrough[/s]");
         assert.deepEqual(ast.children[0].children[0], {
             type: "strikethrough",
             children: [{ type: "text", text: "strikethrough" }]
+        });
+    });
+
+    test("parses bold tag as an alternative to **strong**", () => {
+        const ast = parseDocument("[b]bold[/b]");
+        assert.deepEqual(ast.children[0].children[0], {
+            type: "strong",
+            children: [{ type: "text", text: "bold" }]
+        });
+    });
+
+    test("parses italic tag as an alternative to *emphasis*", () => {
+        const ast = parseDocument("[i]italic[/i]");
+        assert.deepEqual(ast.children[0].children[0], {
+            type: "emphasis",
+            children: [{ type: "text", text: "italic" }]
         });
     });
 
@@ -293,11 +309,11 @@ describe("parseDocument - inline parsing", () => {
     });
 
     test("throws on unterminated underline", () => {
-        assert.throws(() => parseDocument("_no closing"), /Missing closing _/);
+        assert.throws(() => parseDocument("[u]no closing"), /Missing closing \[\/u\]/);
     });
 
     test("throws on unterminated strikethrough", () => {
-        assert.throws(() => parseDocument("~no closing"), /Missing closing ~/);
+        assert.throws(() => parseDocument("[s]no closing"), /Missing closing \[\/s\]/);
     });
 
     test("throws on unterminated inline code", () => {
@@ -325,24 +341,6 @@ describe("parseDocument - escape sequences", () => {
             { type: "text", text: "not strong" },
             { type: "text", text: "*" },
             { type: "text", text: "*" }
-        ]);
-    });
-
-    test("escapes an underscore so it does not start underline", () => {
-        const ast = parseDocument("\\_not underline\\_");
-        assert.deepEqual(ast.children[0].children, [
-            { type: "text", text: "_" },
-            { type: "text", text: "not underline" },
-            { type: "text", text: "_" }
-        ]);
-    });
-
-    test("escapes a tilde so it does not start strikethrough", () => {
-        const ast = parseDocument("\\~not strikethrough\\~");
-        assert.deepEqual(ast.children[0].children, [
-            { type: "text", text: "~" },
-            { type: "text", text: "not strikethrough" },
-            { type: "text", text: "~" }
         ]);
     });
 

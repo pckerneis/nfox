@@ -615,62 +615,6 @@ const EmphasisParser = {
 
 };
 
-const UnderlineParser = {
-
-    name: "underline",
-
-    match(cursor) {
-        return cursor.peek() === "_";
-    },
-
-    parse(cursor) {
-
-        const end = cursor.text.indexOf("_", cursor.pos + 1);
-
-        if (end === -1)
-            throw new Error(`Missing closing _ at line ${cursor.lineAt(cursor.pos) + 1}, position ${cursor.pos}`);
-
-        const content = cursor.text.slice(cursor.pos + 1, end);
-        const contentLineMap = cursor.lineMap.slice(cursor.pos + 1, end);
-
-        cursor.pos = end + 1;
-
-        return {
-            type: "underline",
-            children: parseInline(content, contentLineMap)
-        };
-    }
-
-};
-
-const StrikethroughParser = {
-
-    name: "strikethrough",
-
-    match(cursor) {
-        return cursor.peek() === "~";
-    },
-
-    parse(cursor) {
-
-        const end = cursor.text.indexOf("~", cursor.pos + 1);
-
-        if (end === -1)
-            throw new Error(`Missing closing ~ at line ${cursor.lineAt(cursor.pos) + 1}, position ${cursor.pos}`);
-
-        const content = cursor.text.slice(cursor.pos + 1, end);
-        const contentLineMap = cursor.lineMap.slice(cursor.pos + 1, end);
-
-        cursor.pos = end + 1;
-
-        return {
-            type: "strikethrough",
-            children: parseInline(content, contentLineMap)
-        };
-    }
-
-};
-
 const EscapeParser = {
 
     name: "escape",
@@ -736,13 +680,12 @@ const InlineCodeParser = {
 
 };
 
-// Finds the `[/tag]` that matches the `[tag:...]` this cursor just consumed,
-// treating a further nested `[tag:...]` (same tag) as opening another level
-// — same idea as balanced-bracket matching, scoped to just this tag name so
-// an unrelated tag (e.g. a [bg] fully inside an [fg]) doesn't affect depth.
-function findMatchingCloseTag(text, start, tagName) {
-    const openMarker = `[${tagName}:`;
-    const closeMarker = `[/${tagName}]`;
+// Finds the close marker that matches the open marker this cursor just
+// consumed, treating a further nested open marker (same tag) as opening
+// another level — same idea as balanced-bracket matching, scoped to just
+// this tag name so an unrelated tag (e.g. a [bg] fully inside an [fg])
+// doesn't affect depth.
+function findMatchingClose(text, start, openMarker, closeMarker) {
     let depth = 1;
     let i = start;
 
@@ -765,6 +708,10 @@ function findMatchingCloseTag(text, start, tagName) {
     }
 
     return -1;
+}
+
+function findMatchingCloseTag(text, start, tagName) {
+    return findMatchingClose(text, start, `[${tagName}:`, `[/${tagName}]`);
 }
 
 function makeColorTagParser(tagName, type) {
@@ -812,6 +759,46 @@ function makeColorTagParser(tagName, type) {
 
 const ColorFgParser = makeColorTagParser("fg", "colorFg");
 const ColorBgParser = makeColorTagParser("bg", "colorBg");
+
+function makeSimpleTagParser(tagName, type) {
+    const openMarker = `[${tagName}]`;
+    const closeMarker = `[/${tagName}]`;
+
+    return {
+
+        name: type,
+
+        match(cursor) {
+            return cursor.startsWith(openMarker);
+        },
+
+        parse(cursor) {
+
+            const tagStart = cursor.pos;
+            const contentStart = tagStart + openMarker.length;
+            const closeStart = findMatchingClose(cursor.text, contentStart, openMarker, closeMarker);
+
+            if (closeStart === -1)
+                throw new Error(`Missing closing ${closeMarker} at line ${cursor.lineAt(tagStart) + 1}, position ${tagStart}`);
+
+            const content = cursor.text.slice(contentStart, closeStart);
+            const contentLineMap = cursor.lineMap.slice(contentStart, closeStart);
+
+            cursor.pos = closeStart + closeMarker.length;
+
+            return {
+                type,
+                children: parseInline(content, contentLineMap)
+            };
+        }
+
+    };
+}
+
+const BoldTagParser = makeSimpleTagParser("b", "strong");
+const ItalicTagParser = makeSimpleTagParser("i", "emphasis");
+const UnderlineParser = makeSimpleTagParser("u", "underline");
+const StrikethroughParser = makeSimpleTagParser("s", "strikethrough");
 
 const INPUT_MARKER = "[input:";
 
@@ -977,6 +964,8 @@ const specialInlineParsers = [
     LineBreakParser,
     StrongParser,
     EmphasisParser,
+    BoldTagParser,
+    ItalicTagParser,
     UnderlineParser,
     StrikethroughParser,
     InlineCodeParser,
