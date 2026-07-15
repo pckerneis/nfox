@@ -1,9 +1,10 @@
-import { styles, visibleLength, wrapToLines } from "../ansi.js";
+import { styles, styleToAnsi, visibleLength, wrapToLines } from "../ansi.js";
 import { renderInlineAnsi, renderTableRows, renderCanvasRows } from "./render.js";
 import { evaluate } from "../expr.js";
 import { collectPalettes } from "../palette.js";
+import { collectThemes, resolveThemeStyle, resolveBaseTextStyle } from "../theme.js";
 
-const { GRAY, ACCENT, RESET, BOLD, ITALIC } = styles;
+const { RESET } = styles;
 
 // A layout turns a document AST into a flat, screen-agnostic array of lines
 // plus block metadata (where each block starts/ends, and — for blocks that
@@ -57,28 +58,33 @@ function collectFocusables(children, focusables, blockIndex, state) {
     }
 }
 
-function layoutHeading(node, width, state, focus, palette) {
-    const wrapped = wrapToLines(renderInlineAnsi(node.children, state, focus, palette), width);
+function layoutHeading(node, width, state, focus, palette, theme) {
+    const wrapped = wrapToLines(renderInlineAnsi(node.children, state, focus, palette, theme), width);
+    const prefix = styleToAnsi(resolveThemeStyle(theme, "heading"), palette);
     return wrapped.map((line, i) => ({
-        text: BOLD + (i === 0 ? "#".repeat(node.level) + " " : "") + line + RESET
+        text: prefix + (i === 0 ? "#".repeat(node.level) + " " : "") + line + RESET
     }));
 }
 
-function layoutParagraph(node, width, state, focus, palette) {
-    return wrapToLines(renderInlineAnsi(node.children, state, focus, palette), width).map(text => ({ text }));
+function layoutParagraph(node, width, state, focus, palette, theme) {
+    const prefix = styleToAnsi(resolveBaseTextStyle(theme), palette);
+    return wrapToLines(renderInlineAnsi(node.children, state, focus, palette, theme), width)
+        .map(text => ({ text: prefix ? prefix + text + RESET : text }));
 }
 
-function layoutHr(width) {
-    return [{ text: GRAY + "─".repeat(width) + RESET }];
+function layoutHr(width, palette, theme) {
+    const prefix = styleToAnsi(resolveThemeStyle(theme, "hr"), palette);
+    return [{ text: prefix + "─".repeat(width) + RESET }];
 }
 
-function layoutCodeBlock(node) {
+function layoutCodeBlock(node, palette, theme) {
     const rawLines = [
         "```",
         ...node.text.split("\n"),
         "```"
     ];
-    const lines = rawLines.map(raw => ({ text: ACCENT + raw + RESET }));
+    const prefix = styleToAnsi(resolveThemeStyle(theme, "code"), palette);
+    const lines = rawLines.map(raw => ({ text: prefix + raw + RESET }));
     const contentWidth = Math.max(...rawLines.map(visibleLength));
 
     return { lines, contentWidth };
@@ -86,22 +92,23 @@ function layoutCodeBlock(node) {
 
 // Lists get their own hanging indent (the "- "/"  " prefix), independent of
 // any enclosing quote marker, which is applied uniformly afterwards by emit().
-function layoutList(node, width, state, focus, focusables, blockIndex, palette) {
+function layoutList(node, width, state, focus, focusables, blockIndex, palette, theme) {
     const marker = "- ";
     const bodyWidth = Math.max(1, width - marker.length);
+    const prefix = styleToAnsi(resolveBaseTextStyle(theme), palette);
 
     return node.items.flatMap(item => {
         collectFocusables(item.children, focusables, blockIndex, state);
-        return wrapToLines(renderInlineAnsi(item.children, state, focus, palette), bodyWidth).map((line, i) => ({
-            text: (i === 0 ? marker : " ".repeat(marker.length)) + line
+        return wrapToLines(renderInlineAnsi(item.children, state, focus, palette, theme), bodyWidth).map((line, i) => ({
+            text: (i === 0 ? marker : " ".repeat(marker.length)) + (prefix ? prefix + line + RESET : line)
         }));
     });
 }
 
-function layoutTable(node, state, focus, focusables, blockIndex, palette) {
+function layoutTable(node, state, focus, focusables, blockIndex, palette, theme) {
     node.header.forEach(cell => collectFocusables(cell.children, focusables, blockIndex, state));
     node.rows.forEach(row => row.forEach(cell => collectFocusables(cell.children, focusables, blockIndex, state)));
-    return renderTableRows(node, state, focus, palette).map(text => ({ text }));
+    return renderTableRows(node, state, focus, palette, theme).map(text => ({ text }));
 }
 
 function layoutCanvas(node, state, palette) {
@@ -125,6 +132,10 @@ export function buildLayout(ast, width, state = {}, focus = {}) {
     // reached, so every layout call after it (regardless of nesting depth)
     // picks up the switch, same as a mode switch rather than a scoped value.
     let activePalette = palettes.default;
+    const themes = collectThemes(ast.children);
+    // Same positional mode-switch behaviour as activePalette, but for the
+    // active `@theme` (builtin widget colours instead of numeric indices).
+    let activeTheme = themes.default;
 
     // Inserts a blank (or, inside a quote, marker-only) separator between
     // consecutive *visible* siblings — a handler, or a conditional branch
@@ -140,7 +151,7 @@ export function buildLayout(ast, width, state = {}, focus = {}) {
             const emitted = lines.length > before;
 
             if (emitted && hasVisiblePrior) {
-                lines.splice(before, 0, { text: marker ? GRAY + ITALIC + marker + RESET : "" });
+                lines.splice(before, 0, { text: marker ? styleToAnsi(resolveThemeStyle(activeTheme, "quote"), activePalette) + marker + RESET : "" });
                 lineBlocks.splice(before, 0, -1);
             }
 
@@ -168,6 +179,17 @@ export function buildLayout(ast, width, state = {}, focus = {}) {
             return;
         }
 
+        if (node.type === "theme")
+            return;
+
+        if (node.type === "useTheme") {
+            const target = themes[node.name];
+            if (!target)
+                throw new Error(`Unknown theme "${node.name}"`);
+            activeTheme = target;
+            return;
+        }
+
         if (node.type === "quote") {
             const quoteInnerWidth = Math.max(1, innerWidth - 2);
             emitSiblings(node.children, quoteInnerWidth, marker + "> ", state);
@@ -186,10 +208,10 @@ export function buildLayout(ast, width, state = {}, focus = {}) {
             return;
         }
 
-        const coloredMarker = marker ? GRAY + ITALIC + marker + RESET : "";
+        const coloredMarker = marker ? styleToAnsi(resolveThemeStyle(activeTheme, "quote"), activePalette) + marker + RESET : "";
 
         if (node.type === "codeBlock") {
-            const { lines: codeLines, contentWidth } = layoutCodeBlock(node);
+            const { lines: codeLines, contentWidth } = layoutCodeBlock(node, activePalette, activeTheme);
             const scrollable = contentWidth > innerWidth;
             const blockIndex = blocks.length;
             blocks.push({ type: "code", contentWidth, scrollable, viewportWidth: innerWidth });
@@ -214,11 +236,11 @@ export function buildLayout(ast, width, state = {}, focus = {}) {
             collectFocusables(node.children, focusables, blockIndex, state);
 
         const plainLines =
-            node.type === "heading" ? layoutHeading(node, innerWidth, state, focus, activePalette) :
-            node.type === "paragraph" ? layoutParagraph(node, innerWidth, state, focus, activePalette) :
-            node.type === "hr" ? layoutHr(innerWidth) :
-            node.type === "list" ? layoutList(node, innerWidth, state, focus, focusables, blockIndex, activePalette) :
-            node.type === "table" ? layoutTable(node, state, focus, focusables, blockIndex, activePalette) :
+            node.type === "heading" ? layoutHeading(node, innerWidth, state, focus, activePalette, activeTheme) :
+            node.type === "paragraph" ? layoutParagraph(node, innerWidth, state, focus, activePalette, activeTheme) :
+            node.type === "hr" ? layoutHr(innerWidth, activePalette, activeTheme) :
+            node.type === "list" ? layoutList(node, innerWidth, state, focus, focusables, blockIndex, activePalette, activeTheme) :
+            node.type === "table" ? layoutTable(node, state, focus, focusables, blockIndex, activePalette, activeTheme) :
             node.type === "canvas" ? layoutCanvas(node, state, activePalette) :
             null;
 

@@ -208,7 +208,7 @@ const TableParser = {
 // raw (unparsed) lines up to the matching `@end`, tracking nesting depth so
 // an inner directive's own `@else`/`@end` doesn't get mistaken for this
 // block's terminator. `withElse` additionally splits on a same-depth `@else`.
-const OPENING_DIRECTIVE_PATTERN = /^@(if|on|canvas|for|style|palette)\b/;
+const OPENING_DIRECTIVE_PATTERN = /^@(if|on|canvas|for|style|palette|theme)\b/;
 
 function readDirectiveBody(cursor, { withElse = false } = {}) {
 
@@ -546,6 +546,108 @@ const UsePaletteParser = {
 
 };
 
+const THEME_PATTERN = /^@theme\s+(\S+)\s*$/;
+const THEME_ROLE_LINE_PATTERN = /^([A-Za-z][A-Za-z-]*)\s*=\s*(.+)$/;
+const THEME_STYLE_FLAGS = ["bold", "italic", "underline", "strikethrough", "reverse"];
+
+// Parses a role's value (everything after `role = `) into a style spec:
+// either the literal `none` (no override at all), or a space-separated mix
+// of `fg <n>`/`bg <n>` (raw 256-palette indices, same numbering as
+// `@palette`) and bare style flags.
+function parseThemeStyleValue(text, lineNo) {
+    const style = { fg: null, bg: null, bold: false, italic: false, underline: false, strikethrough: false, reverse: false };
+    const tokens = text.trim().split(/\s+/);
+
+    if (tokens.length === 1 && tokens[0] === "none")
+        return style;
+
+    for (let i = 0; i < tokens.length; i++) {
+        const token = tokens[i];
+
+        if (token === "fg" || token === "bg") {
+            const value = tokens[++i];
+
+            if (!value || !/^\d{1,3}$/.test(value))
+                throw new Error(`Expected a colour index after "${token}" (line ${lineNo + 1})`);
+
+            if (Number(value) > 255)
+                throw new Error(`Theme colour index out of range: "${value}" (line ${lineNo + 1})`);
+
+            style[token] = Number(value);
+        } else if (THEME_STYLE_FLAGS.includes(token)) {
+            style[token] = true;
+        } else {
+            throw new Error(`Unknown theme style token "${token}" (line ${lineNo + 1})`);
+        }
+    }
+
+    return style;
+}
+
+// `@theme name ... @end` declares a name -> {role: style} table (see
+// theme.js's collectThemes/resolveThemeStyle) of colours/attributes for
+// builtin widgets (`text`, `link`, `button`, `field`, ...). Every declaration
+// in a document is collected upfront regardless of where it sits, so a
+// `@use theme` earlier in the document can still reach one declared later.
+const ThemeParser = {
+
+    name: "theme",
+
+    match(cursor) {
+        return THEME_PATTERN.test(cursor.peek().trim());
+    },
+
+    parse(cursor) {
+
+        const lineNo = cursor.line;
+        const [, name] = cursor.next().trim().match(THEME_PATTERN);
+        const { consequent } = readDirectiveBody(cursor);
+
+        const roles = {};
+
+        for (const raw of consequent) {
+            if (raw.trim() === "")
+                continue;
+
+            const match = raw.trim().match(THEME_ROLE_LINE_PATTERN);
+
+            if (!match)
+                throw new Error(`Unexpected line in @theme block: "${raw}" (line ${lineNo + 1})`);
+
+            const [, role, valueText] = match;
+            roles[role] = parseThemeStyleValue(valueText, lineNo);
+        }
+
+        return {
+            type: "theme",
+            name,
+            roles
+        };
+    }
+
+};
+
+const USE_THEME_PATTERN = /^@use\s+theme\s+(\S+)\s*$/;
+
+// `@use theme name` switches every later builtin-widget colour to resolve
+// through that theme instead of whatever was active before it — positional,
+// like a mode switch, mirroring `@use palette`. `@use theme default`
+// switches back to the (possibly user-overridden) default theme.
+const UseThemeParser = {
+
+    name: "useTheme",
+
+    match(cursor) {
+        return USE_THEME_PATTERN.test(cursor.peek().trim());
+    },
+
+    parse(cursor) {
+        const [, name] = cursor.next().trim().match(USE_THEME_PATTERN);
+        return { type: "useTheme", name };
+    }
+
+};
+
 // Every block parser except the paragraph catch-all — reused by
 // ParagraphParser to know when to stop (mirrors how TextParser stops at any
 // `specialInlineParsers` match) so a line that merely *looks* like the start
@@ -564,7 +666,9 @@ const specialBlockParsers = [
     HandlerParser,
     CanvasParser,
     PaletteParser,
-    UsePaletteParser
+    UsePaletteParser,
+    ThemeParser,
+    UseThemeParser
 ];
 
 const ParagraphParser = {

@@ -1,8 +1,9 @@
-import { styles, wrapToLines, wrapCodeLines, visibleLength, fgColor, bgColor, fg256, bg256 } from "../ansi.js";
+import { styles, styleToAnsi, wrapToLines, wrapCodeLines, visibleLength, clip, fgColor, bgColor, fg256, bg256 } from "../ansi.js";
 import { evaluate } from "../expr.js";
 import { collectPalettes, resolvePaletteIndex } from "../palette.js";
+import { collectThemes, resolveThemeStyle, resolveBaseTextStyle } from "../theme.js";
 
-const { GRAY, ACCENT, RESET, BOLD, ITALIC, UNDERLINE, STRIKETHROUGH, REVERSE } = styles;
+const { RESET, BOLD, ITALIC, UNDERLINE, STRIKETHROUGH, REVERSE } = styles;
 
 // Text inputs (`[input:name]`/`[textarea:name]`) render as at least this many
 // columns (brackets excluded), so an empty field still reads as a field
@@ -11,33 +12,26 @@ const { GRAY, ACCENT, RESET, BOLD, ITALIC, UNDERLINE, STRIKETHROUGH, REVERSE } =
 // for the caret so focusing a full field doesn't resize it.
 const MIN_FIELD_WIDTH = 4;
 
-// A subtle background so a field's box is visible even when it isn't
-// focused, distinct from the reverse-video (accent-as-background) look
-// reserved for the brackets of a focused field and its blinking caret.
-const FIELD_BG = bg256(236);
-const FIELD_STYLE = FIELD_BG + ACCENT;
-const FIELD_STYLE_REVERSE = FIELD_STYLE + REVERSE;
-
 // `caretPos` (0..text.length, or undefined if the caret isn't on this line at
 // all) is column-space, already resolved by the caller — the CLI runtime
 // tracks where within the bound value the caret sits (Left/Right arrows move
 // it) and, for a textarea, which line that flat position falls on. Only the
-// brackets get the reverse-video focus look; the field's own content keeps
-// its normal subtle background throughout, except at the caret's column,
-// which swaps to reverse video (matching the brackets) while `caretVisible`
-// is true, and blends back into the plain field style when it's false — the
-// blinking is driven by the CLI runtime re-rendering on a timer, not by
-// relying on a terminal's own (unreliable/often-disabled) blink attribute.
-function renderFieldChars(text, focused, caretVisible, caretPos) {
+// brackets get the focused-field look (`fieldFocusStyle`); the field's own
+// content keeps its normal `fieldStyle` throughout, except at the caret's
+// column, which swaps to `fieldFocusStyle` while `caretVisible` is true, and
+// blends back into the plain field style when it's false — the blinking is
+// driven by the CLI runtime re-rendering on a timer, not by relying on a
+// terminal's own (unreliable/often-disabled) blink attribute.
+function renderFieldChars(text, focused, caretVisible, caretPos, fieldStyle, fieldFocusStyle) {
     const width = Math.max(MIN_FIELD_WIDTH, text.length + 1);
     const padded = text.padEnd(width, " ");
 
     if (!focused || caretPos === undefined || !caretVisible)
-        return FIELD_STYLE + padded;
+        return fieldStyle + padded;
 
-    return FIELD_STYLE + padded.slice(0, caretPos)
-        + RESET + FIELD_STYLE_REVERSE + padded[caretPos]
-        + RESET + FIELD_STYLE + padded.slice(caretPos + 1);
+    return fieldStyle + padded.slice(0, caretPos)
+        + RESET + fieldFocusStyle + padded[caretPos]
+        + RESET + fieldStyle + padded.slice(caretPos + 1);
 }
 
 // Renders a run of inline nodes to a single ANSI string, evaluating
@@ -48,40 +42,49 @@ function renderFieldChars(text, focused, caretVisible, caretPos) {
 // carries its own opening code and RESET, so the result stays correct even
 // when later split into independent lines (e.g. by layout.js, which
 // scrolls/clips per line).
-export function renderInlineAnsi(children, state = {}, focus = {}, palette) {
-    return children.map(child => renderInlineNodeAnsi(child, state, focus, palette)).join("");
+export function renderInlineAnsi(children, state = {}, focus = {}, palette, theme) {
+    return children.map(child => renderInlineNodeAnsi(child, state, focus, palette, theme)).join("");
 }
 
-function renderInlineNodeAnsi(node, state, focus = {}, palette) {
+function renderInlineNodeAnsi(node, state, focus = {}, palette, theme) {
     switch (node.type) {
         case "text":
+            // The theme's "text"/"background" roles are applied once per
+            // rendered line at the paragraph/list level (see layout.js's
+            // layoutParagraph/layoutList and this file's renderAsAnsi), not
+            // here — a bare text run has no colour of its own to contribute
+            // beyond whatever its enclosing context already established.
             return node.text;
         case "emphasis":
-            return ITALIC + renderInlineAnsi(node.children, state, focus, palette) + RESET;
+            return ITALIC + renderInlineAnsi(node.children, state, focus, palette, theme) + RESET;
         case "strong":
-            return BOLD + renderInlineAnsi(node.children, state, focus, palette) + RESET;
+            return BOLD + renderInlineAnsi(node.children, state, focus, palette, theme) + RESET;
         case "underline":
-            return UNDERLINE + renderInlineAnsi(node.children, state, focus, palette) + RESET;
+            return UNDERLINE + renderInlineAnsi(node.children, state, focus, palette, theme) + RESET;
         case "strikethrough":
-            return STRIKETHROUGH + renderInlineAnsi(node.children, state, focus, palette) + RESET;
+            return STRIKETHROUGH + renderInlineAnsi(node.children, state, focus, palette, theme) + RESET;
         case "inlineCode":
-            return ACCENT + node.text + RESET;
+            return styleToAnsi(resolveThemeStyle(theme, "code"), palette) + node.text + RESET;
         case "lineBreak":
             return "\n";
         case "colorFg":
-            return fgColor(node.color, palette) + renderInlineAnsi(node.children, state, focus, palette) + RESET;
+            return fgColor(node.color, palette) + renderInlineAnsi(node.children, state, focus, palette, theme) + RESET;
         case "colorBg":
-            return bgColor(node.color, palette) + renderInlineAnsi(node.children, state, focus, palette) + RESET;
+            return bgColor(node.color, palette) + renderInlineAnsi(node.children, state, focus, palette, theme) + RESET;
         case "link": {
             const url = node.urlExpr ? String(evaluate(node.urlExpr, state)) : node.url;
-            return (node.external ? GRAY : ACCENT) + UNDERLINE + (focus.link === url ? REVERSE : "") + renderInlineAnsi(node.children, state, focus, palette) + RESET;
+            const focused = focus.link === url;
+            const role = node.external ? (focused ? "link-external-focus" : "link-external") : (focused ? "link-focus" : "link");
+            return styleToAnsi(resolveThemeStyle(theme, role), palette) + renderInlineAnsi(node.children, state, focus, palette, theme) + RESET;
         }
         case "input": {
             const focused = focus.input === node.name;
             const raw = String(state[node.name] ?? "");
             const caretPos = focused ? Math.max(0, Math.min(focus.caretPos ?? raw.length, raw.length)) : undefined;
-            const content = renderFieldChars(raw, focused, focus.caretVisible, caretPos);
-            const bracketStyle = focused ? FIELD_STYLE_REVERSE : FIELD_STYLE;
+            const fieldStyle = styleToAnsi(resolveThemeStyle(theme, "field"), palette);
+            const fieldFocusStyle = styleToAnsi(resolveThemeStyle(theme, "field-focus"), palette);
+            const content = renderFieldChars(raw, focused, focus.caretVisible, caretPos, fieldStyle, fieldFocusStyle);
+            const bracketStyle = focused ? fieldFocusStyle : fieldStyle;
             return bracketStyle + "[" + RESET + content + RESET + bracketStyle + "]" + RESET;
         }
         case "textarea": {
@@ -89,7 +92,9 @@ function renderInlineNodeAnsi(node, state, focus = {}, palette) {
             const raw = String(state[node.name] ?? "");
             const lines = raw.split("\n");
             const flatCaret = Math.max(0, Math.min(focus.caretPos ?? raw.length, raw.length));
-            const bracketStyle = focused ? FIELD_STYLE_REVERSE : FIELD_STYLE;
+            const fieldStyle = styleToAnsi(resolveThemeStyle(theme, "field"), palette);
+            const fieldFocusStyle = styleToAnsi(resolveThemeStyle(theme, "field-focus"), palette);
+            const bracketStyle = focused ? fieldFocusStyle : fieldStyle;
 
             let lineStart = 0;
             return lines
@@ -98,13 +103,15 @@ function renderInlineNodeAnsi(node, state, focus = {}, palette) {
                         ? flatCaret - lineStart
                         : undefined;
                     lineStart += line.length + 1; // +1 skips the '\n' separator (harmless past the last line)
-                    const content = renderFieldChars(line, focused, focus.caretVisible, caretPos);
+                    const content = renderFieldChars(line, focused, focus.caretVisible, caretPos, fieldStyle, fieldFocusStyle);
                     return bracketStyle + "[" + RESET + content + RESET + bracketStyle + "]" + RESET;
                 })
                 .join("\n");
         }
-        case "action":
-            return BOLD + ACCENT + (focus.action === node.id ? REVERSE : "") + "[" + node.label + "]" + RESET;
+        case "action": {
+            const focused = focus.action === node.id;
+            return styleToAnsi(resolveThemeStyle(theme, focused ? "button-focus" : "button"), palette) + "[" + node.label + "]" + RESET;
+        }
         case "expr":
             return String(evaluate(node.node, state));
         default:
@@ -137,10 +144,10 @@ function renderTableRow(cells, widths, aligns) {
 // Raw (un-indented) row strings for a table/canvas — shared between this
 // module's single-string renderer and layout.js's per-line layout, each of
 // which applies its own indentation/line-wrapping strategy on top.
-export function renderTableRows(node, state, focus = {}, palette) {
+export function renderTableRows(node, state, focus = {}, palette, theme) {
     const aligns = node.align.map(a => a || "left");
-    const headerCells = node.header.map(cell => renderInlineAnsi(cell.children, state, focus, palette));
-    const bodyCells = node.rows.map(row => row.map(cell => renderInlineAnsi(cell.children, state, focus, palette)));
+    const headerCells = node.header.map(cell => renderInlineAnsi(cell.children, state, focus, palette, theme));
+    const bodyCells = node.rows.map(row => row.map(cell => renderInlineAnsi(cell.children, state, focus, palette, theme)));
     const widths = headerCells.map((cell, i) => Math.max(visibleLength(cell), ...bodyCells.map(row => visibleLength(row[i]))));
 
     return [
@@ -228,6 +235,10 @@ export function renderAsAnsi(ast, options = {}) {
     // reached, so every render call after it (regardless of nesting depth)
     // picks up the switch, same as a mode switch rather than a scoped value.
     let currentPalette = palettes.default;
+    const themes = collectThemes(ast.children);
+    // Same positional mode-switch behaviour as currentPalette, but for the
+    // active `@theme` (builtin widget colours instead of numeric indices).
+    let currentTheme = themes.default;
 
     function wrapText(text, currentIndent) {
         return wrapToLines(text, width, currentIndent).join("\n");
@@ -240,19 +251,24 @@ export function renderAsAnsi(ast, options = {}) {
         return rendered.filter(text => text !== null && text !== "").join("\n\n");
     }
 
-    // `inQuote` tracks whether an enclosing quote already owns the
-    // GRAY+ITALIC wrap for this line, so a nested quote contributes only its
-    // own "> " marker instead of re-wrapping (which would emit a RESET that
-    // prematurely clears the outer quote's styling for later siblings).
+    // `inQuote` tracks whether an enclosing quote already owns the theme's
+    // "quote" style wrap for this line, so a nested quote contributes only
+    // its own "> " marker instead of re-wrapping (which would emit a RESET
+    // that prematurely clears the outer quote's styling for later siblings).
     function renderNode(node, currentIndent, inQuote = false, state) {
         switch (node.type) {
             case "document":
                 return joinBlocks(node.children.map(child => renderNode(child, currentIndent, false, state)));
-            case "heading":
-                const wrappedHeading = wrapText(renderInlineAnsi(node.children, state, {}, currentPalette), currentIndent);
-                return BOLD + "#".repeat(node.level) + " " + wrappedHeading + RESET;
-            case "paragraph":
-                return wrapText(renderInlineAnsi(node.children, state, {}, currentPalette), currentIndent);
+            case "heading": {
+                const prefix = styleToAnsi(resolveThemeStyle(currentTheme, "heading"), currentPalette);
+                const wrappedHeading = wrapText(renderInlineAnsi(node.children, state, {}, currentPalette, currentTheme), currentIndent);
+                return prefix + "#".repeat(node.level) + " " + wrappedHeading + RESET;
+            }
+            case "paragraph": {
+                const prefix = styleToAnsi(resolveBaseTextStyle(currentTheme), currentPalette);
+                const wrapped = wrapToLines(renderInlineAnsi(node.children, state, {}, currentPalette, currentTheme), width, currentIndent);
+                return wrapped.map(line => prefix ? prefix + line + RESET : line).join("\n");
+            }
             case "text":
             case "emphasis":
             case "strong":
@@ -267,34 +283,42 @@ export function renderAsAnsi(ast, options = {}) {
             case "textarea":
             case "action":
             case "expr":
-                return renderInlineNodeAnsi(node, state, {}, currentPalette);
+                return renderInlineNodeAnsi(node, state, {}, currentPalette, currentTheme);
             case "codeBlock": {
                 const fenceIndent = " ".repeat(currentIndent);
                 const wrappedCodeBlock = wrapCodeLines(node.text, width, currentIndent).join("\n");
-                return fenceIndent + ACCENT + "```\n" + wrappedCodeBlock + "\n" + fenceIndent + "```" + RESET;
+                const prefix = styleToAnsi(resolveThemeStyle(currentTheme, "code"), currentPalette);
+                return fenceIndent + prefix + "```\n" + wrappedCodeBlock + "\n" + fenceIndent + "```" + RESET;
             }
             case "quote": {
                 const childIndent = currentIndent + 2;
                 const childContent = joinBlocks(node.children.map(child => renderNode(child, childIndent, true, state)));
+                // Sliced by visible column (not raw character index) via
+                // `clip` — a child line can now open with an ANSI prefix
+                // (the "text" theme role, applied per line by the paragraph/
+                // list cases above), which a plain character-index slice
+                // would cut into instead of skipping over.
                 const body = childContent.split("\n")
-                    .map(line => line.slice(0, currentIndent) + "> " + line.slice(childIndent))
+                    .map(line => clip(line, 0, currentIndent) + "> " + clip(line, childIndent, Math.max(0, visibleLength(line) - childIndent)))
                     .join("\n");
-                return inQuote ? body : GRAY + ITALIC + body + RESET;
+                const prefix = styleToAnsi(resolveThemeStyle(currentTheme, "quote"), currentPalette);
+                return inQuote ? body : prefix + body + RESET;
             }
             case "hr":
-                return " ".repeat(currentIndent) + GRAY + "---" + RESET;
+                return " ".repeat(currentIndent) + styleToAnsi(resolveThemeStyle(currentTheme, "hr"), currentPalette) + "---" + RESET;
             case "list": {
                 const marker = "- ";
                 const bodyIndent = currentIndent + marker.length;
+                const prefix = styleToAnsi(resolveBaseTextStyle(currentTheme), currentPalette);
                 return node.items.map(item => {
-                    const lines = wrapText(renderInlineAnsi(item.children, state, {}, currentPalette), bodyIndent).split("\n");
+                    const lines = wrapToLines(renderInlineAnsi(item.children, state, {}, currentPalette, currentTheme), width, bodyIndent);
                     lines[0] = " ".repeat(currentIndent) + marker + lines[0].slice(bodyIndent);
-                    return lines.join("\n");
+                    return lines.map(line => prefix ? prefix + line + RESET : line).join("\n");
                 }).join("\n");
             }
             case "table": {
                 const indentStr = " ".repeat(currentIndent);
-                return renderTableRows(node, state, {}, currentPalette).map(row => indentStr + row).join("\n");
+                return renderTableRows(node, state, {}, currentPalette, currentTheme).map(row => indentStr + row).join("\n");
             }
             case "conditional": {
                 const branch = evaluate(node.test, state) ? node.consequent : node.alternate;
@@ -322,6 +346,17 @@ export function renderAsAnsi(ast, options = {}) {
                 if (!target)
                     throw new Error(`Unknown palette "${node.name}"`);
                 currentPalette = target;
+                return null;
+            }
+            case "theme":
+                // Declarations are already collected upfront into `themes`
+                // above — nothing to do at the point they're encountered.
+                return null;
+            case "useTheme": {
+                const target = themes[node.name];
+                if (!target)
+                    throw new Error(`Unknown theme "${node.name}"`);
+                currentTheme = target;
                 return null;
             }
             default:

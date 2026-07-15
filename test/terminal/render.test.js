@@ -32,18 +32,18 @@ describe("renderAsAnsi", () => {
         };
         assert.equal(
             renderAsAnsi(ast),
-            "\x1b[3mem\x1b[0m \x1b[1mstrong\x1b[0m \x1b[4munder\x1b[0m \x1b[9mgone\x1b[0m \x1b[36mcode\x1b[0m"
+            "\x1b[3mem\x1b[0m \x1b[1mstrong\x1b[0m \x1b[4munder\x1b[0m \x1b[9mgone\x1b[0m \x1b[38;5;6mcode\x1b[0m"
         );
     });
 
-    test("wraps a code block in accent codes and fences", () => {
+    test("wraps a code block in the theme's code colour and fences", () => {
         const ast = {
             type: "document",
             children: [{ type: "codeBlock", text: "console.log(1);" }]
         };
         assert.equal(
             renderAsAnsi(ast),
-            "\x1b[36m```\nconsole.log(1);\n```\x1b[0m"
+            "\x1b[38;5;6m```\nconsole.log(1);\n```\x1b[0m"
         );
     });
 
@@ -54,13 +54,13 @@ describe("renderAsAnsi", () => {
         };
         assert.equal(
             renderAsAnsi(ast),
-            "\x1b[36m```\nif (x) {\n    doSomething();\n}\n```\x1b[0m"
+            "\x1b[38;5;6m```\nif (x) {\n    doSomething();\n}\n```\x1b[0m"
         );
     });
 
-    test("wraps an hr in gray codes", () => {
+    test("wraps an hr in the theme's hr colour", () => {
         const ast = { type: "document", children: [{ type: "hr" }] };
-        assert.equal(renderAsAnsi(ast), "\x1b[90m---\x1b[0m");
+        assert.equal(renderAsAnsi(ast), "\x1b[38;5;8m---\x1b[0m");
     });
 
     test("wraps a paragraph at the given width, ignoring escape codes in width calculation", () => {
@@ -106,7 +106,7 @@ describe("renderAsAnsi", () => {
         assert.throws(() => renderAsAnsi(ast), /Unknown node type: bogus/);
     });
 
-    test("renders a quote in gray italic codes", () => {
+    test("renders a quote in the theme's quote colour, italicized", () => {
         const ast = {
             type: "document",
             children: [{
@@ -114,7 +114,7 @@ describe("renderAsAnsi", () => {
                 children: [{ type: "paragraph", children: [{ type: "text", text: "Hello world" }] }]
             }]
         };
-        assert.equal(renderAsAnsi(ast), "\x1b[90m\x1b[3m> Hello world\x1b[0m");
+        assert.equal(renderAsAnsi(ast), "\x1b[38;5;8m\x1b[3m> Hello world\x1b[0m");
     });
 
     test("wraps a quote at the given width, prefixing every line", () => {
@@ -185,30 +185,30 @@ describe("renderAsAnsi", () => {
     test("underlines a link, styled differently for internal vs external", () => {
         const internal = { type: "document", children: [{ type: "paragraph", children: [{ type: "link", url: "/", external: false, children: [{ type: "text", text: "home" }] }] }] };
         const external = { type: "document", children: [{ type: "paragraph", children: [{ type: "link", url: "https://x.test", external: true, children: [{ type: "text", text: "x" }] }] }] };
-        assert.equal(renderAsAnsi(internal), "\x1b[36m\x1b[4mhome\x1b[0m");
-        assert.equal(renderAsAnsi(external), "\x1b[90m\x1b[4mx\x1b[0m");
+        assert.equal(renderAsAnsi(internal), "\x1b[38;5;6m\x1b[4mhome\x1b[0m");
+        assert.equal(renderAsAnsi(external), "\x1b[38;5;8m\x1b[4mx\x1b[0m");
     });
 
     test("renders an input showing its bound state value, padded with a subtle background and a trailing blank column", () => {
         const ast = { type: "document", model: { name: "you" }, children: [{ type: "paragraph", children: [{ type: "input", name: "name" }] }] };
-        assert.equal(renderAsAnsi(ast), "\x1b[48;5;236m\x1b[36m[\x1b[0m\x1b[48;5;236m\x1b[36myou \x1b[0m\x1b[48;5;236m\x1b[36m]\x1b[0m");
+        assert.equal(renderAsAnsi(ast), "\x1b[38;5;6m\x1b[48;5;236m[\x1b[0m\x1b[38;5;6m\x1b[48;5;236myou \x1b[0m\x1b[38;5;6m\x1b[48;5;236m]\x1b[0m");
     });
 
     test("an input past the minimum width still gets one trailing blank column", () => {
         const ast = { type: "document", model: { name: "abcdef" }, children: [{ type: "paragraph", children: [{ type: "input", name: "name" }] }] };
-        assert.equal(renderAsAnsi(ast), "\x1b[48;5;236m\x1b[36m[\x1b[0m\x1b[48;5;236m\x1b[36mabcdef \x1b[0m\x1b[48;5;236m\x1b[36m]\x1b[0m");
+        assert.equal(renderAsAnsi(ast), "\x1b[38;5;6m\x1b[48;5;236m[\x1b[0m\x1b[38;5;6m\x1b[48;5;236mabcdef \x1b[0m\x1b[38;5;6m\x1b[48;5;236m]\x1b[0m");
     });
 
     test("renders a textarea as one bracket pair per line of its bound state value", () => {
         const single = { type: "document", model: { body: "hi" }, children: [{ type: "paragraph", children: [{ type: "textarea", name: "body" }] }] };
         const multi = { type: "document", model: { body: "one\ntwo" }, children: [{ type: "paragraph", children: [{ type: "textarea", name: "body" }] }] };
-        assert.equal(renderAsAnsi(single), "\x1b[48;5;236m\x1b[36m[\x1b[0m\x1b[48;5;236m\x1b[36mhi  \x1b[0m\x1b[48;5;236m\x1b[36m]\x1b[0m");
-        assert.equal(renderAsAnsi(multi), "\x1b[48;5;236m\x1b[36m[\x1b[0m\x1b[48;5;236m\x1b[36mone \x1b[0m\x1b[48;5;236m\x1b[36m]\x1b[0m\n\x1b[48;5;236m\x1b[36m[\x1b[0m\x1b[48;5;236m\x1b[36mtwo \x1b[0m\x1b[48;5;236m\x1b[36m]\x1b[0m");
+        assert.equal(renderAsAnsi(single), "\x1b[38;5;6m\x1b[48;5;236m[\x1b[0m\x1b[38;5;6m\x1b[48;5;236mhi  \x1b[0m\x1b[38;5;6m\x1b[48;5;236m]\x1b[0m");
+        assert.equal(renderAsAnsi(multi), "\x1b[38;5;6m\x1b[48;5;236m[\x1b[0m\x1b[38;5;6m\x1b[48;5;236mone \x1b[0m\x1b[38;5;6m\x1b[48;5;236m]\x1b[0m\n\x1b[38;5;6m\x1b[48;5;236m[\x1b[0m\x1b[38;5;6m\x1b[48;5;236mtwo \x1b[0m\x1b[38;5;6m\x1b[48;5;236m]\x1b[0m");
     });
 
     test("renders an action as its label", () => {
         const ast = { type: "document", children: [{ type: "paragraph", children: [{ type: "action", id: "demo", label: "press me" }] }] };
-        assert.equal(renderAsAnsi(ast), "\x1b[1m\x1b[36m[press me]\x1b[0m");
+        assert.equal(renderAsAnsi(ast), "\x1b[38;5;6m\x1b[1m[press me]\x1b[0m");
     });
 
     test("evaluates an expr node against the document model", () => {
@@ -291,7 +291,7 @@ describe("renderAsAnsi", () => {
             model: { doc: { path: "/x" } },
             children: [{ type: "paragraph", children: [{ type: "link", urlExpr: { type: "member", object: { type: "ident", name: "doc" }, property: "path" }, external: false, children: [{ type: "text", text: "go" }] }] }]
         };
-        assert.equal(renderAsAnsi(ast), "\x1b[36m\x1b[4mgo\x1b[0m");
+        assert.equal(renderAsAnsi(ast), "\x1b[38;5;6m\x1b[4mgo\x1b[0m");
     });
 
     test("renders a canvas cell grid using x/y in scope, with 256-colour fg", () => {
@@ -438,6 +438,76 @@ describe("renderAsAnsi", () => {
             ]
         };
         assert.equal(renderAsAnsi(ast), "one\n\ntwo");
+    });
+
+    test("a theme declaration and a useTheme node render nothing", () => {
+        const ast = {
+            type: "document",
+            children: [
+                { type: "theme", name: "custom", roles: { hr: { fg: 1, bg: null, bold: false, italic: false, underline: false, strikethrough: false, reverse: false } } },
+                { type: "useTheme", name: "custom" },
+                { type: "paragraph", children: [{ type: "text", text: "after" }] }
+            ]
+        };
+        assert.equal(renderAsAnsi(ast), "after");
+    });
+
+    test("@use theme switches a later hr to resolve through the theme's hr role", () => {
+        const ast = {
+            type: "document",
+            children: [
+                { type: "theme", name: "custom", roles: { hr: { fg: 1, bg: null, bold: false, italic: false, underline: false, strikethrough: false, reverse: false } } },
+                { type: "useTheme", name: "custom" },
+                { type: "hr" }
+            ]
+        };
+        assert.equal(renderAsAnsi(ast), "\x1b[38;5;1m---\x1b[0m");
+    });
+
+    test("a role the active theme doesn't define falls back to the builtin default theme", () => {
+        const ast = {
+            type: "document",
+            children: [
+                { type: "theme", name: "custom", roles: {} },
+                { type: "useTheme", name: "custom" },
+                { type: "hr" }
+            ]
+        };
+        // default theme's hr role is "fg 8"
+        assert.equal(renderAsAnsi(ast), "\x1b[38;5;8m---\x1b[0m");
+    });
+
+    test("@use theme default switches back to the default (or its document override)", () => {
+        const ast = {
+            type: "document",
+            children: [
+                { type: "theme", name: "default", roles: { hr: { fg: 2, bg: null, bold: false, italic: false, underline: false, strikethrough: false, reverse: false } } },
+                { type: "theme", name: "custom", roles: {} },
+                { type: "useTheme", name: "custom" },
+                { type: "useTheme", name: "default" },
+                { type: "hr" }
+            ]
+        };
+        assert.equal(renderAsAnsi(ast), "\x1b[38;5;2m---\x1b[0m");
+    });
+
+    test("throws when @use theme names an undeclared theme", () => {
+        const ast = { type: "document", children: [{ type: "useTheme", name: "nope" }] };
+        assert.throws(() => renderAsAnsi(ast), /Unknown theme "nope"/);
+    });
+
+    test("a theme's fg/bg indices resolve through the active palette", () => {
+        const ast = {
+            type: "document",
+            children: [
+                { type: "palette", name: "custom", colors: { 1: "#FFFFFF" } },
+                { type: "usePalette", name: "custom" },
+                { type: "theme", name: "bright", roles: { hr: { fg: 1, bg: null, bold: false, italic: false, underline: false, strikethrough: false, reverse: false } } },
+                { type: "useTheme", name: "bright" },
+                { type: "hr" }
+            ]
+        };
+        assert.equal(renderAsAnsi(ast), "\x1b[38;5;15m---\x1b[0m");
     });
 
 });

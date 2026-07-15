@@ -137,6 +137,57 @@ through the nearest available 256-colour code rather than a truecolor escape.
 
 Back to [fg:1]index 1[/fg] under the default palette.
 
+## theme
+
+A `@theme name ... @end` block declares a name and a set of styled "roles" —
+one per builtin widget — each a colour/attribute line:
+
+```
+@theme foo
+text = fg 7
+background = bg 0
+
+link = fg 11 underline
+quote = fg 6
+
+heading = fg 15 bold
+
+button = fg 15 bg 4
+button-focus = fg 0 bg 11
+@end
+```
+
+A role's value is either `none` (no override at all) or a space-separated mix
+of `fg <n>`/`bg <n>` (raw 256-palette indices, same numbers as `@palette`) and
+bare style flags (`bold`, `italic`, `underline`, `strikethrough`, `reverse`).
+The full set of roles: `text`, `background`, `link`, `link-focus`,
+`link-external`, `link-external-focus`, `quote`, `heading`, `button`,
+`button-focus`, `field`, `field-focus`, `code`, `hr`. A role a theme doesn't
+declare falls back to the built-in default theme's value for that role, so a
+custom theme only needs to list what it's actually changing.
+
+`@use theme name` switches every builtin widget rendered *after* it to that
+theme instead of whatever was active before it — same positional, mode-switch
+behaviour as `@use palette`. `@use theme default` switches back to the
+built-in theme (or a document's own `@theme default ... @end`, if it declared
+one).
+
+@theme candy
+link = fg 5 underline
+button = fg 0 bg 3 bold
+quote = fg 5 italic
+@end
+
+@use theme candy
+
+[action:candy-demo|a candy-themed button] and a [candy link](/), quoted:
+
+> the same quote block, candy-coloured
+
+@use theme default
+
+Back to the [default link](/) and [action:default-demo|a default-themed button].
+
 ## links
 
 [Relative links](/) navigates inside the platform; an external address like

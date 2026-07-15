@@ -132,11 +132,11 @@ describe("runCli - focus and viewport", () => {
         const fake = createFakeScreen({ rows: 5 });
         runCli(filePath, { screen: fake.screen });
 
-        // focused by default: the button's reverse-video highlight is on screen
-        assert.match(fake.rawText(), /\x1b\[7m/);
+        // focused by default: the button's button-focus theme colour is on screen
+        assert.match(fake.rawText(), /\x1b\[38;5;0m\x1b\[48;5;6m/);
 
         fake.pressKey("end");
-        assert.doesNotMatch(fake.rawText(), /\x1b\[7m/); // scrolled away -> focus reset
+        assert.doesNotMatch(fake.rawText(), /\x1b\[38;5;0m\x1b\[48;5;6m/); // scrolled away -> focus reset
 
         fake.pressKey("enter"); // nothing focused, so this must not fire the handler
         fake.pressKey("home");
@@ -167,15 +167,15 @@ describe("runCli - focus and viewport", () => {
         runCli(filePath, { screen: fake.screen });
 
         for (let i = 0; i < 6; i++) fake.pressKey("down");
-        assert.match(fake.rawText(), /\x1b\[7m/);
+        assert.match(fake.rawText(), /\x1b\[38;5;0m\x1b\[48;5;6m/);
 
         fake.resize({ rows: 2 }); // window shrinks to [6, 8) -> the button (line 8) falls out of view
-        assert.doesNotMatch(fake.rawText(), /\x1b\[7m/);
+        assert.doesNotMatch(fake.rawText(), /\x1b\[38;5;0m\x1b\[48;5;6m/);
 
         fake.pressKey("enter"); // nothing focused, so this must not fire the handler
 
         fake.resize({ rows: 10 }); // grow back so the button (and its state) is visible again
-        assert.doesNotMatch(fake.rawText(), /\x1b\[7m/); // still not refocused merely by resizing
+        assert.doesNotMatch(fake.rawText(), /\x1b\[38;5;0m\x1b\[48;5;6m/); // still not refocused merely by resizing
         assert.match(fake.visibleText(), /Presses: 0/);
     });
 
@@ -234,7 +234,7 @@ describe("runCli - focus and viewport", () => {
 
         fake.pressKey("pagedown");
         fake.pressKey("pagedown");
-        assert.doesNotMatch(fake.rawText(), /\x1b\[7m/); // a0 scrolled away -> focus reset
+        assert.doesNotMatch(fake.rawText(), /\x1b\[38;5;0m\x1b\[48;5;6m/); // a0 scrolled away -> focus reset
         assert.match(fake.visibleText(), /a2/);
         assert.match(fake.visibleText(), /a3/);
         assert.doesNotMatch(fake.visibleText(), /a1/);
@@ -249,7 +249,7 @@ describe("runCli - focus and viewport", () => {
         // which resets focus again on its own
         fake.pressKey("pagedown");
         fake.pressKey("pagedown");
-        assert.doesNotMatch(fake.rawText(), /\x1b\[7m/);
+        assert.doesNotMatch(fake.rawText(), /\x1b\[38;5;0m\x1b\[48;5;6m/);
 
         fake.pressKey("shift-tab"); // should land on a3 (bottom-most visible), not a4
         fake.pressKey("enter");
@@ -289,7 +289,7 @@ describe("runCli - links", () => {
         const fake = createFakeScreen();
         runCli(filePath, { screen: fake.screen, openExternal: url => opened.push(url) });
 
-        assert.match(fake.rawText(), /\x1b\[7m/); // the link is focused by default
+        assert.match(fake.rawText(), /\x1b\[38;5;0m\x1b\[48;5;8m/); // the external link is focused by default (link-external-focus)
 
         fake.pressKey("enter");
         assert.deepEqual(opened, ["https://example.com/x"]);
@@ -410,11 +410,11 @@ describe("runCli - input fields", () => {
         assert.match(fake.visibleText(), /Name: \[ab  \] live: ab/);
     });
 
-    test("the focused input is highlighted in reverse video", () => {
+    test("the focused input is highlighted with the field-focus theme colour", () => {
         const filePath = writeDoc("input-focus.nfox", "[input:x]");
         const fake = createFakeScreen();
         runCli(filePath, { screen: fake.screen });
-        assert.match(fake.rawText(), /\x1b\[7m/);
+        assert.match(fake.rawText(), /\x1b\[38;5;0m\x1b\[48;5;6m/);
     });
 
     test("Left/Right move the caret so typing and backspace act at that position, not always the end", () => {
@@ -475,7 +475,7 @@ describe("runCli - input fields", () => {
         // The brackets are always reverse-video (2 occurrences) while
         // focused; a 3rd occurrence is the caret itself, only while it's in
         // its "on" blink phase.
-        const countReverse = () => (fake.rawText().match(/\x1b\[7m/g) || []).length;
+        const countReverse = () => (fake.rawText().match(/\x1b\[38;5;0m\x1b\[48;5;6m/g) || []).length;
 
         t.mock.timers.tick(CARET_BLINK_INTERVAL_MS); // caret blinks off
         assert.equal(countReverse(), 2);
@@ -523,11 +523,11 @@ describe("runCli - textarea fields", () => {
         assert.doesNotMatch(fake.visibleText(), /\[c/); // last (now empty) line
     });
 
-    test("the focused textarea is highlighted in reverse video", () => {
+    test("the focused textarea is highlighted with the field-focus theme colour", () => {
         const filePath = writeDoc("textarea-focus.nfox", "[textarea:x]");
         const fake = createFakeScreen();
         runCli(filePath, { screen: fake.screen });
-        assert.match(fake.rawText(), /\x1b\[7m/);
+        assert.match(fake.rawText(), /\x1b\[38;5;0m\x1b\[48;5;6m/);
     });
 
     test("Left crosses a line break, landing the caret at the end of the previous line", () => {
@@ -746,7 +746,7 @@ describe("runCli - classic .nfo files", () => {
         const fake = createFakeScreen();
         runCli(filePath, { screen: fake.screen });
 
-        assert.doesNotMatch(fake.rawText(), /\x1b\[7m/); // nothing focused/highlighted
+        assert.doesNotMatch(fake.rawText(), /\x1b\[38;5;0m\x1b\[48;5;6m/); // nothing focused/highlighted
 
         fake.pressKey("tab");
         fake.pressKey("enter");

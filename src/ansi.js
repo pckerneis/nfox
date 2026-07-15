@@ -57,6 +57,25 @@ export function bg256(n) {
     return `\x1b[48;5;${normalizePaletteIndex(n)}m`;
 }
 
+// Turns a style spec ({fg, bg, bold, italic, underline, strikethrough,
+// reverse} — the shape both a literal canvas's `@style` rectangles and a
+// `@theme` role resolve to) into its opening ANSI escape sequence. `fg`/`bg`
+// are raw 256-palette indices, resolved through `palette` first exactly like
+// `fgColor`/`bgColor`'s numeric path.
+export function styleToAnsi(style, palette) {
+    if (!style) return "";
+
+    const { fg, bg, bold, italic, underline, strikethrough, reverse } = style;
+
+    return (fg !== null && fg !== undefined ? fg256(resolvePaletteIndex(fg, palette)) : "")
+        + (bg !== null && bg !== undefined ? bg256(resolvePaletteIndex(bg, palette)) : "")
+        + (bold ? styles.BOLD : "")
+        + (italic ? styles.ITALIC : "")
+        + (underline ? styles.UNDERLINE : "")
+        + (strikethrough ? styles.STRIKETHROUGH : "")
+        + (reverse ? styles.REVERSE : "");
+}
+
 const ANSI_PATTERN = /\x1b\[[0-9;]*m/g;
 
 export function visibleLength(text) {

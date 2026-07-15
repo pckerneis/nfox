@@ -455,3 +455,71 @@ describe("parseDocument - use palette", () => {
     });
 
 });
+
+const NONE_STYLE = { fg: null, bg: null, bold: false, italic: false, underline: false, strikethrough: false, reverse: false };
+
+describe("parseDocument - theme", () => {
+
+    test("parses a @theme block into a name and a {role: style} map", () => {
+        const ast = parseDocument("@theme foo\nbutton = fg 15 bg 4\nlink = fg 11 underline\n@end");
+        assert.deepEqual(ast.children[0], {
+            type: "theme",
+            name: "foo",
+            roles: {
+                button: { ...NONE_STYLE, fg: 15, bg: 4 },
+                link: { ...NONE_STYLE, fg: 11, underline: true }
+            }
+        });
+    });
+
+    test("parses \"none\" as a fully unstyled spec", () => {
+        const ast = parseDocument("@theme foo\ntext = none\n@end");
+        assert.deepEqual(ast.children[0].roles.text, NONE_STYLE);
+    });
+
+    test("parses multiple style flags on one role", () => {
+        const ast = parseDocument("@theme foo\nquote = fg 8 italic bold\n@end");
+        assert.deepEqual(ast.children[0].roles.quote, { ...NONE_STYLE, fg: 8, italic: true, bold: true });
+    });
+
+    test("skips blank lines inside a @theme block", () => {
+        const ast = parseDocument("@theme foo\ntext = fg 7\n\nheading = bold\n@end");
+        assert.deepEqual(Object.keys(ast.children[0].roles), ["text", "heading"]);
+    });
+
+    test("allows a hyphenated role name", () => {
+        const ast = parseDocument("@theme foo\nbutton-focus = fg 0 bg 11\n@end");
+        assert.deepEqual(ast.children[0].roles["button-focus"], { ...NONE_STYLE, fg: 0, bg: 11 });
+    });
+
+    test("throws on an unrecognized line inside @theme", () => {
+        assert.throws(() => parseDocument("@theme bad\nbogus\n@end"), /Unexpected line in @theme block/);
+    });
+
+    test("throws on an unknown style token", () => {
+        assert.throws(() => parseDocument("@theme bad\ntext = sparkly\n@end"), /Unknown theme style token "sparkly"/);
+    });
+
+    test("throws when fg/bg is missing its colour index", () => {
+        assert.throws(() => parseDocument("@theme bad\ntext = fg\n@end"), /Expected a colour index after "fg"/);
+    });
+
+    test("throws on a theme colour index out of range", () => {
+        assert.throws(() => parseDocument("@theme bad\ntext = fg 256\n@end"), /Theme colour index out of range/);
+    });
+
+});
+
+describe("parseDocument - use theme", () => {
+
+    test("parses @use theme <name>", () => {
+        const ast = parseDocument("@use theme foo");
+        assert.deepEqual(ast.children[0], { type: "useTheme", name: "foo" });
+    });
+
+    test("parses @use theme default", () => {
+        const ast = parseDocument("@use theme default");
+        assert.deepEqual(ast.children[0], { type: "useTheme", name: "default" });
+    });
+
+});

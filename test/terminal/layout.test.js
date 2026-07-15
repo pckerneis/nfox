@@ -88,7 +88,7 @@ describe("buildLayout - quotes", () => {
         const ast = doc([{ type: "quote", children: [paragraph("hello")] }]);
         const layout = buildLayout(ast, 80);
         assert.equal(layout.lines.length, 1);
-        assert.match(layout.lines[0].text, /^\x1b\[90m\x1b\[3m> \x1b\[0mhello$/);
+        assert.match(layout.lines[0].text, /^\x1b\[38;5;8m\x1b\[3m> \x1b\[0mhello$/);
     });
 
     test("separates multiple paragraphs within a quote with a marker-only blank line", () => {
@@ -98,7 +98,7 @@ describe("buildLayout - quotes", () => {
         }]);
         const layout = buildLayout(ast, 80);
         assert.equal(layout.lines.length, 3);
-        assert.match(layout.lines[1].text, /^\x1b\[90m\x1b\[3m> \x1b\[0m$/);
+        assert.match(layout.lines[1].text, /^\x1b\[38;5;8m\x1b\[3m> \x1b\[0m$/);
         assert.equal(layout.lineBlocks[1], -1);
     });
 
@@ -109,7 +109,7 @@ describe("buildLayout - quotes", () => {
         }]);
         const layout = buildLayout(ast, 80);
         assert.equal(layout.lines.length, 1);
-        assert.match(layout.lines[0].text, /^\x1b\[90m\x1b\[3m> > \x1b\[0minner$/);
+        assert.match(layout.lines[0].text, /^\x1b\[38;5;8m\x1b\[3m> > \x1b\[0minner$/);
     });
 
     test("gives a code block nested in a quote its own reduced viewport width", () => {
@@ -135,11 +135,11 @@ describe("buildLayout - quotes", () => {
 
         const codeLine = layout.lines.find(l => l.horizontalScrollbarFor === undefined && l.prefix !== undefined);
         assert.ok(codeLine, "expected a code line carrying a quote prefix");
-        assert.match(codeLine.prefix, /^\x1b\[90m\x1b\[3m> \x1b\[0m$/);
+        assert.match(codeLine.prefix, /^\x1b\[38;5;8m\x1b\[3m> \x1b\[0m$/);
 
         const scrollbarLine = layout.lines.find(l => l.horizontalScrollbarFor === 0);
         assert.ok(scrollbarLine, "expected a horizontalScrollbarFor line for the nested code block");
-        assert.match(scrollbarLine.prefix, /^\x1b\[90m\x1b\[3m> \x1b\[0m$/);
+        assert.match(scrollbarLine.prefix, /^\x1b\[38;5;8m\x1b\[3m> \x1b\[0m$/);
     });
 
     test("flattens blocks in document order, including ones nested inside a quote", () => {
@@ -329,6 +329,49 @@ describe("buildLayout - palette", () => {
 
 });
 
+const NONE_STYLE = { fg: null, bg: null, bold: false, italic: false, underline: false, strikethrough: false, reverse: false };
+
+describe("buildLayout - theme", () => {
+
+    test("a theme declaration and a useTheme node contribute no lines or blocks", () => {
+        const ast = doc([
+            { type: "theme", name: "custom", roles: { hr: { ...NONE_STYLE, fg: 1 } } },
+            { type: "useTheme", name: "custom" },
+            paragraph("after")
+        ]);
+        const layout = buildLayout(ast, 80);
+        assert.deepEqual(layout.lines.map(l => l.text), ["after"]);
+        assert.equal(layout.blocks.length, 1);
+    });
+
+    test("an hr after @use theme resolves through the active theme's hr role", () => {
+        const ast = doc([
+            { type: "theme", name: "custom", roles: { hr: { ...NONE_STYLE, fg: 1 } } },
+            { type: "useTheme", name: "custom" },
+            { type: "hr" }
+        ]);
+        const layout = buildLayout(ast, 3);
+        assert.equal(layout.lines[0].text, "\x1b[38;5;1m───\x1b[0m");
+    });
+
+    test("a role the active theme doesn't define falls back to the builtin default", () => {
+        const ast = doc([
+            { type: "theme", name: "custom", roles: {} },
+            { type: "useTheme", name: "custom" },
+            { type: "hr" }
+        ]);
+        const layout = buildLayout(ast, 3);
+        // default theme's hr role is "fg 8"
+        assert.equal(layout.lines[0].text, "\x1b[38;5;8m───\x1b[0m");
+    });
+
+    test("throws when @use theme names an undeclared theme", () => {
+        const ast = doc([{ type: "useTheme", name: "nope" }]);
+        assert.throws(() => buildLayout(ast, 80), /Unknown theme "nope"/);
+    });
+
+});
+
 describe("buildLayout - handlers", () => {
 
     test("a handler node contributes no lines or blocks", () => {
@@ -390,38 +433,45 @@ describe("buildLayout - focusables", () => {
         ]);
     });
 
-    test("highlights the focused input/action in reverse video", () => {
+    // The default theme's "field-focus"/"link-focus" roles both resolve to
+    // fg 0 bg 6 — what a focused field's brackets (and, while the caret
+    // blinks on, its caret column) or a focused link switch to, in place of
+    // the old reverse-video attribute.
+    const FOCUS_STYLE = "\x1b[38;5;0m\x1b[48;5;6m";
+
+    test("highlights the focused input/action with the field-focus theme colour", () => {
         const ast = doc([{ type: "paragraph", children: [{ type: "input", name: "n" }] }]);
         const plain = buildLayout(ast, 80, { n: "hi" });
         const focused = buildLayout(ast, 80, { n: "hi" }, { input: "n" });
-        assert.ok(!plain.lines[0].text.includes("\x1b[7m"));
-        assert.ok(focused.lines[0].text.includes("\x1b[7m"));
+        assert.ok(!plain.lines[0].text.includes(FOCUS_STYLE));
+        assert.ok(focused.lines[0].text.includes(FOCUS_STYLE));
     });
 
-    test("highlights the focused textarea in reverse video, once per line of its value", () => {
+    test("highlights the focused textarea with the field-focus theme colour, once per line of its value", () => {
         const ast = doc([{ type: "paragraph", children: [{ type: "textarea", name: "body" }] }]);
         const plain = buildLayout(ast, 80, { body: "one\ntwo" });
         const focused = buildLayout(ast, 80, { body: "one\ntwo" }, { textarea: "body" });
         assert.equal(plain.lines.length, 2);
-        assert.ok(!plain.lines[0].text.includes("\x1b[7m") && !plain.lines[1].text.includes("\x1b[7m"));
-        assert.ok(focused.lines[0].text.includes("\x1b[7m") && focused.lines[1].text.includes("\x1b[7m"));
+        assert.ok(!plain.lines[0].text.includes(FOCUS_STYLE) && !plain.lines[1].text.includes(FOCUS_STYLE));
+        assert.ok(focused.lines[0].text.includes(FOCUS_STYLE) && focused.lines[1].text.includes(FOCUS_STYLE));
     });
 
-    // The brackets of a focused field are always reverse-video (2 occurrences:
-    // one per bracket) regardless of the caret's blink phase; a 3rd occurrence
-    // shows up only while `caretVisible` is true, at the caret's own column —
-    // that's the blink, driven by the CLI runtime's redraw timer rather than
-    // the terminal's own (often-disabled) blink attribute.
-    function countReverse(text) {
-        return (text.match(/\x1b\[7m/g) || []).length;
+    // The brackets of a focused field always carry the field-focus colour (2
+    // occurrences: one per bracket) regardless of the caret's blink phase; a
+    // 3rd occurrence shows up only while `caretVisible` is true, at the
+    // caret's own column — that's the blink, driven by the CLI runtime's
+    // redraw timer rather than the terminal's own (often-disabled) blink
+    // attribute.
+    function countFocusStyle(text) {
+        return text.split(FOCUS_STYLE).length - 1;
     }
 
-    test("an input's caret blinks independently of its (always reverse) brackets", () => {
+    test("an input's caret blinks independently of its (always field-focus-coloured) brackets", () => {
         const ast = doc([{ type: "paragraph", children: [{ type: "input", name: "n" }] }]);
         const caretOn = buildLayout(ast, 80, { n: "hi" }, { input: "n", caretVisible: true });
         const caretOff = buildLayout(ast, 80, { n: "hi" }, { input: "n", caretVisible: false });
-        assert.equal(countReverse(caretOn.lines[0].text), 3);
-        assert.equal(countReverse(caretOff.lines[0].text), 2);
+        assert.equal(countFocusStyle(caretOn.lines[0].text), 3);
+        assert.equal(countFocusStyle(caretOff.lines[0].text), 2);
     });
 
     test("an unfocused input's minimum width always reserves one blank column past the value", () => {
@@ -432,12 +482,12 @@ describe("buildLayout - focusables", () => {
         assert.equal(visibleLength(long.lines[0].text), "[abcd ]".length); // minimum already met, +1 blank column
     });
 
-    test("highlights the focused link in reverse video", () => {
+    test("highlights the focused link with the link-focus theme colour", () => {
         const ast = doc([{ type: "paragraph", children: [{ type: "link", url: "/", external: false, children: [text("home")] }] }]);
         const plain = buildLayout(ast, 80);
         const focused = buildLayout(ast, 80, {}, { link: "/" });
-        assert.ok(!plain.lines[0].text.includes("\x1b[7m"));
-        assert.ok(focused.lines[0].text.includes("\x1b[7m"));
+        assert.ok(!plain.lines[0].text.includes(FOCUS_STYLE));
+        assert.ok(focused.lines[0].text.includes(FOCUS_STYLE));
     });
 
 });
