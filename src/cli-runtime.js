@@ -5,6 +5,7 @@ import { parseFrontmatter } from "./frontmatter.js";
 import { styles, visibleLength, clip } from "./ansi.js";
 import { renderAsAnsi } from "./terminal/render.js";
 import { buildLayout } from "./terminal/layout.js";
+import { decodeClassicNfo, buildNfoLayout } from "./terminal/nfo.js";
 import { createScreen, openExternalLink } from "./terminal/screen.js";
 import { executeStatements } from "./expr.js";
 import {
@@ -104,6 +105,11 @@ export function runCli(filePath, { screen = createScreen(), openExternal = openE
     let currentDir = rootDir;
 
     let ast, handlers, state;
+    // "nfox" (the default) parses/lays out the AST as usual; "nfo" is a
+    // classic plain-text file — no parsing, no widgets, just its decoded
+    // lines below, rendered through buildNfoLayout instead of buildLayout.
+    let docType = "nfox";
+    let nfoLines = [];
 
     // Statement-level effects reachable from any `@on ... @end` handler via a
     // bare call statement (e.g. `create(path, content)`) — kept out of
@@ -145,11 +151,21 @@ export function runCli(filePath, { screen = createScreen(), openExternal = openE
     };
 
     function loadDocument(path) {
-        const source = readFileSync(path, "utf8");
-        ast = parseDocument(source);
-        handlers = collectHandlers(ast.children);
-        state = buildInitialState(ast);
-        executeStatements(handlers.open.flat(), state, effects);
+        docType = extname(path).toLowerCase() === ".nfo" ? "nfo" : "nfox";
+
+        if (docType === "nfo") {
+            nfoLines = decodeClassicNfo(readFileSync(path));
+            ast = null;
+            handlers = { open: [], tick: [], actions: new Map(), keys: new Map() };
+            state = {};
+        } else {
+            const source = readFileSync(path, "utf8");
+            ast = parseDocument(source);
+            handlers = collectHandlers(ast.children);
+            state = buildInitialState(ast);
+            executeStatements(handlers.open.flat(), state, effects);
+        }
+
         currentDir = dirname(path);
     }
 
@@ -159,7 +175,8 @@ export function runCli(filePath, { screen = createScreen(), openExternal = openE
         // No TTY to interact with (piped output, CI, etc.) — fall back to
         // printing a single static frame (post-`@on open`), same as the
         // static renderers.
-        process.stdout.write(renderAsAnsi(ast, { width: 80, state }) + "\n");
+        const output = docType === "nfo" ? nfoLines.join("\n") : renderAsAnsi(ast, { width: 80, state });
+        process.stdout.write(output + "\n");
         return;
     }
 
@@ -428,8 +445,12 @@ export function runCli(filePath, { screen = createScreen(), openExternal = openE
     function ensureLayout() {
         const width = availableWidth(screen.size().columns);
         if (!layout || layout.builtForWidth !== width || layout.builtForStateVersion !== stateVersion || layout.builtForFocusPos !== focusPos || layout.builtForCaretVisible !== caretVisible || layout.builtForCursorPos !== cursorPos) {
-            const discovery = buildLayout(ast, width, state, {});
-            layout = buildLayout(ast, width, state, focusFor(discovery.focusables));
+            if (docType === "nfo") {
+                layout = buildNfoLayout(nfoLines, width);
+            } else {
+                const discovery = buildLayout(ast, width, state, {});
+                layout = buildLayout(ast, width, state, focusFor(discovery.focusables));
+            }
             layout.builtForWidth = width;
             layout.builtForStateVersion = stateVersion;
             layout.builtForFocusPos = focusPos;
@@ -617,7 +638,7 @@ const invokedDirectly = process.argv[1] && import.meta.url === `file://${process
 if (invokedDirectly) {
     const filePath = process.argv[2];
     if (!filePath) {
-        console.error("Usage: node src/cli-runtime.js <file.nfox>");
+        console.error("Usage: node src/cli-runtime.js <file.nfox|file.nfo>");
         process.exit(1);
     }
     runCli(filePath);

@@ -680,6 +680,101 @@ describe("runCli - search action", () => {
 
 });
 
+describe("runCli - classic .nfo files", () => {
+
+    function writeNfo(name, bytes) {
+        const filePath = join(dir, name);
+        writeFileSync(filePath, Buffer.from(bytes));
+        return filePath;
+    }
+
+    test("displays a .nfo file's raw content verbatim, with no markdown/widget parsing", () => {
+        const filePath = writeNfo("plain.nfo", Buffer.from(
+            "# not a heading\r\n[input:x] not a field\r\n**not bold**\r\n",
+            "latin1"
+        ));
+
+        const fake = createFakeScreen();
+        runCli(filePath, { screen: fake.screen });
+
+        assert.match(fake.visibleText(), /# not a heading/);
+        assert.match(fake.visibleText(), /\[input:x\] not a field/);
+        assert.match(fake.visibleText(), /\*\*not bold\*\*/);
+    });
+
+    test("CP437-decodes high bytes (box drawing / accented characters) instead of showing raw bytes", () => {
+        const filePath = writeNfo("art.nfo", [0xC9, 0xCD, 0xCD, 0xBB, 0x0D, 0x0A, 0xBA, 0x20, 0xBA, 0x0D, 0x0A, 0xC8, 0xCD, 0xBC]);
+
+        const fake = createFakeScreen();
+        runCli(filePath, { screen: fake.screen });
+
+        assert.match(fake.visibleText(), /╔══╗/);
+        assert.match(fake.visibleText(), /║ ║/);
+        assert.match(fake.visibleText(), /╚═╝/);
+    });
+
+    test("Up/Down scroll the viewport without needing Tab focus first", () => {
+        const lines = Array.from({ length: 10 }, (_, i) => `line ${i}`).join("\r\n");
+        const filePath = writeNfo("scroll.nfo", Buffer.from(lines, "latin1"));
+
+        const fake = createFakeScreen({ rows: 3 });
+        runCli(filePath, { screen: fake.screen });
+
+        assert.match(fake.visibleText(), /line 0/);
+        assert.doesNotMatch(fake.visibleText(), /line 9/);
+
+        for (let i = 0; i < 9; i++) fake.pressKey("down");
+        assert.match(fake.visibleText(), /line 9/);
+        assert.doesNotMatch(fake.visibleText(), /line 0/);
+    });
+
+    test("Left/Right scroll an overflowing line horizontally", () => {
+        const filePath = writeNfo("wide.nfo", Buffer.from("x".repeat(60) + "MARKER", "latin1"));
+
+        const fake = createFakeScreen({ columns: 40, rows: 5 });
+        runCli(filePath, { screen: fake.screen });
+
+        assert.doesNotMatch(fake.visibleText(), /MARKER/);
+
+        for (let i = 0; i < 10; i++) fake.pressKey("right");
+        assert.match(fake.visibleText(), /MARKER/);
+    });
+
+    test("no fields/actions/links are focusable — Tab does nothing and Enter has no widget to activate", () => {
+        const filePath = writeNfo("no-widgets.nfo", Buffer.from("[action:x|label] [input:y]", "latin1"));
+
+        const fake = createFakeScreen();
+        runCli(filePath, { screen: fake.screen });
+
+        assert.doesNotMatch(fake.rawText(), /\x1b\[7m/); // nothing focused/highlighted
+
+        fake.pressKey("tab");
+        fake.pressKey("enter");
+        assert.match(fake.visibleText(), /\[action:x\|label\] \[input:y\]/); // unchanged, literal text
+    });
+
+    test("a non-interactive (piped) session prints the raw decoded lines once", () => {
+        const filePath = writeNfo("static.nfo", Buffer.from("hello\r\nworld", "latin1"));
+
+        const written = [];
+        const screen = {
+            isInteractive: () => false,
+            size: () => ({ columns: 80, rows: 24 }),
+            open: () => {}, close: () => {}, draw: () => {}, onKey: () => {}, onResize: () => {}
+        };
+        const originalWrite = process.stdout.write;
+        process.stdout.write = chunk => { written.push(chunk); return true; };
+        try {
+            runCli(filePath, { screen });
+        } finally {
+            process.stdout.write = originalWrite;
+        }
+
+        assert.equal(written.join(""), "hello\nworld\n");
+    });
+
+});
+
 describe("runCli - conditionals", () => {
 
     test("a conditional's rendered branch switches live as bound state changes", () => {
