@@ -828,6 +828,208 @@ describe("runCli - search action", () => {
 
 });
 
+describe("runCli - list action (query plans)", () => {
+
+    function writeQuerySite() {
+        const siteDir = join(dir, "query-site");
+        mkdirSync(siteDir, { recursive: true });
+        writeFileSync(join(siteDir, "a.nfox"), [
+            "---",
+            "title: Verified Bug",
+            "status: verified",
+            "tag: [bug, ui]",
+            "updated: 3",
+            "---",
+            "a"
+        ].join("\n"));
+        writeFileSync(join(siteDir, "b.nfox"), [
+            "---",
+            "title: Verified Feature",
+            "status: verified",
+            "tag: [feature]",
+            "updated: 1",
+            "---",
+            "b"
+        ].join("\n"));
+        writeFileSync(join(siteDir, "c.nfox"), [
+            "---",
+            "title: Draft Doc",
+            "status: draft",
+            "tag: [bug]",
+            "updated: 2",
+            "---",
+            "c"
+        ].join("\n"));
+        writeFileSync(join(siteDir, "d.nfox"), [
+            "---",
+            "title: No Status Doc",
+            "---",
+            "d"
+        ].join("\n"));
+        return siteDir;
+    }
+
+    // This document is itself one of `list()`'s candidates (it lives under
+    // the same site dir), so it gets its own frontmatter — distinct from
+    // every fixture doc's `status`/`tag`/`updated` — to avoid quietly
+    // matching a plan under test and skewing the results.
+    function writeQueryDoc(siteDir, name, statements) {
+        writeFileSync(join(siteDir, name), [
+            "---",
+            "title: Query Runner",
+            "status: system",
+            "tag: []",
+            "updated: 99",
+            "model:",
+            "  result: []",
+            "---",
+            "[action:run|run]",
+            "",
+            "@on action:run",
+            ...statements,
+            "@end",
+            "",
+            "@for doc in result",
+            "{doc.title}",
+            "@end"
+        ].join("\n"));
+        return join(siteDir, name);
+    }
+
+    test("filterBy narrows to documents matching a frontmatter field", () => {
+        const siteDir = writeQuerySite();
+        const filePath = writeQueryDoc(siteDir, "run.nfox", [
+            'result = list(filterBy(query(), "status", "==", "verified"))'
+        ]);
+
+        const fake = createFakeScreen();
+        runCli(filePath, { screen: fake.screen });
+        fake.pressKey("enter");
+
+        assert.match(fake.visibleText(), /Verified Bug/);
+        assert.match(fake.visibleText(), /Verified Feature/);
+        assert.doesNotMatch(fake.visibleText(), /Draft Doc/);
+        assert.doesNotMatch(fake.visibleText(), /No Status Doc/);
+    });
+
+    test("chaining filterBy is AND", () => {
+        const siteDir = writeQuerySite();
+        const filePath = writeQueryDoc(siteDir, "run.nfox", [
+            "q = filterBy(query(), \"status\", \"==\", \"verified\")",
+            'q = filterBy(q, "tag", "includes", "bug")',
+            "result = list(q)"
+        ]);
+
+        const fake = createFakeScreen();
+        runCli(filePath, { screen: fake.screen });
+        fake.pressKey("enter");
+
+        assert.match(fake.visibleText(), /Verified Bug/);
+        assert.doesNotMatch(fake.visibleText(), /Verified Feature/);
+        assert.doesNotMatch(fake.visibleText(), /Draft Doc/);
+    });
+
+    test("union combines two plans as OR, deduping by path", () => {
+        const siteDir = writeQuerySite();
+        const filePath = writeQueryDoc(siteDir, "run.nfox", [
+            'verified = filterBy(query(), "status", "==", "verified")',
+            'buggy = filterBy(query(), "tag", "includes", "bug")',
+            "result = list(union(verified, buggy))"
+        ]);
+
+        const fake = createFakeScreen();
+        runCli(filePath, { screen: fake.screen });
+        fake.pressKey("enter");
+
+        const text = fake.visibleText();
+        assert.match(text, /Verified Bug/);
+        assert.match(text, /Verified Feature/);
+        assert.match(text, /Draft Doc/);
+        assert.doesNotMatch(text, /No Status Doc/);
+        // "Verified Bug" matches both branches but must appear once.
+        assert.equal(text.match(/Verified Bug/g).length, 1);
+    });
+
+    test("sortBy orders by a frontmatter field, and only the last sort/limit/offset wins", () => {
+        const siteDir = writeQuerySite();
+        const filePath = writeQueryDoc(siteDir, "run.nfox", [
+            'q = filterBy(query(), "status", "==", "verified")',
+            'q = sortBy(q, "updated", "asc")',
+            'q = sortBy(q, "updated", "desc")', // only this one should take effect
+            "result = list(q)"
+        ]);
+
+        const fake = createFakeScreen();
+        runCli(filePath, { screen: fake.screen });
+        fake.pressKey("enter");
+
+        const text = fake.visibleText();
+        assert.ok(text.indexOf("Verified Bug") < text.indexOf("Verified Feature"));
+    });
+
+    test("limit/offset apply after sorting, against the whole union not each branch", () => {
+        const siteDir = writeQuerySite();
+        // updated ascending across all 5 docs (d has none -> null -> sorts
+        // first): d, b(1), c(2), a(3), run.nfox itself(99).
+        const filePath = writeQueryDoc(siteDir, "run.nfox", [
+            "q = union(query(), query())", // matches every document
+            'q = sortBy(q, "updated", "asc")',
+            "q = offset(q, 1)",
+            "q = limit(q, 2)",
+            "result = list(q)"
+        ]);
+
+        const fake = createFakeScreen();
+        runCli(filePath, { screen: fake.screen });
+        fake.pressKey("enter");
+
+        const resultLines = fake.visibleText().split("\n").map(l => l.trim()).filter(l => l !== "" && l !== "[run]");
+        assert.deepEqual(resultLines, ["Verified Feature", "Draft Doc"]);
+    });
+
+    test("filterBy against null matches documents where the field is absent", () => {
+        const siteDir = writeQuerySite();
+        const filePath = writeQueryDoc(siteDir, "run.nfox", [
+            'result = list(filterBy(query(), "status", "==", null))'
+        ]);
+
+        const fake = createFakeScreen();
+        runCli(filePath, { screen: fake.screen });
+        fake.pressKey("enter");
+
+        assert.match(fake.visibleText(), /No Status Doc/);
+        assert.doesNotMatch(fake.visibleText(), /Verified Bug/);
+    });
+
+    test("list(query()) matches everything, same as search(\"\")", () => {
+        const siteDir = writeQuerySite();
+        const filePath = writeQueryDoc(siteDir, "run.nfox", [
+            "result = list(query())"
+        ]);
+
+        const fake = createFakeScreen();
+        runCli(filePath, { screen: fake.screen });
+        fake.pressKey("enter");
+
+        const text = fake.visibleText();
+        for (const title of ["Verified Bug", "Verified Feature", "Draft Doc", "No Status Doc"])
+            assert.match(text, new RegExp(title));
+    });
+
+    test("using \"==\" against an array-shaped field throws a defined mismatch, not a silent false", () => {
+        const siteDir = writeQuerySite();
+        const filePath = writeQueryDoc(siteDir, "run.nfox", [
+            'result = list(filterBy(query(), "tag", "==", "bug"))'
+        ]);
+
+        const fake = createFakeScreen({});
+        runCli(filePath, { screen: fake.screen, reportFatalError: () => {} });
+
+        assert.throws(() => fake.pressKey("enter"), /not defined for array field|includes/);
+    });
+
+});
+
 describe("runCli - classic .nfo files", () => {
 
     function writeNfo(name, bytes) {

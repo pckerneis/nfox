@@ -101,6 +101,28 @@ describe("parseFrontmatter", () => {
         assert.deepEqual(frontmatter.model, { body: [1, 2], score: 0 });
     });
 
+    test("carries author-defined top-level fields through alongside title and model, for querying", () => {
+        const text = [
+            "---",
+            "title: some doc",
+            "status: verified",
+            "tag: bug",
+            "model:",
+            "  count: 0",
+            "---",
+            ""
+        ].join("\n");
+
+        const { frontmatter } = parseFrontmatter(text);
+
+        assert.deepEqual(frontmatter, {
+            title: "some doc",
+            status: "verified",
+            tag: "bug",
+            model: { count: 0 }
+        });
+    });
+
     test("throws on a malformed frontmatter line", () => {
         assert.throws(
             () => parseFrontmatter("---\nnot a key line\n---\n"),

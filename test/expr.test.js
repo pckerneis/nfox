@@ -246,6 +246,46 @@ describe("parseExpression / evaluate - arrays", () => {
 
 });
 
+describe("parseExpression / evaluate - query plan builders", () => {
+
+    test("query() is the empty plan", () => {
+        assert.deepEqual(evalExpr("query()"), []);
+    });
+
+    test("filterBy appends a filter tuple without mutating its argument", () => {
+        const q = [];
+        assert.deepEqual(evalExpr('filterBy(q, "status", "==", "verified")', { q }),
+            [["filter", "status", "==", "verified"]]);
+        assert.deepEqual(q, []);
+    });
+
+    test("sortBy, limit, and offset append their own tuples", () => {
+        assert.deepEqual(evalExpr('sortBy(q, "updated", "desc")', { q: [] }), [["sort", "updated", "desc"]]);
+        assert.deepEqual(evalExpr("limit(q, 20)", { q: [] }), [["limit", 20]]);
+        assert.deepEqual(evalExpr("offset(q, 5)", { q: [] }), [["offset", 5]]);
+    });
+
+    test("chaining builders composes a plan step by step", () => {
+        const plan = evalExpr(
+            'limit(sortBy(filterBy(query(), "status", "==", "verified"), "updated", "desc"), 10)'
+        );
+        assert.deepEqual(plan, [
+            ["filter", "status", "==", "verified"],
+            ["sort", "updated", "desc"],
+            ["limit", 10]
+        ]);
+    });
+
+    test("union wraps two plans in a single union tuple", () => {
+        const verified = [["filter", "status", "==", "verified"]];
+        const draft = [["filter", "status", "==", "draft"]];
+        assert.deepEqual(evalExpr("union(verified, draft)", { verified, draft }), [
+            ["union", verified, draft]
+        ]);
+    });
+
+});
+
 describe("parseExpression - error handling", () => {
 
     test("throws on an unterminated string", () => {

@@ -1,5 +1,6 @@
 ---
 title: scripting reference
+author: pck404
 model:
   clicks: 0
   items: [3, 1, 4, 1, 5, 9, 2, 6]

@@ -82,6 +82,139 @@ function collectDocumentPaths(baseDir) {
     return results;
 }
 
+// Query plans (see querying-reference): a plan is an array of tuples built
+// by the pure `query`/`filterBy`/`sortBy`/`limit`/`offset`/`union` functions
+// in expr.js. `list`, below, is the one effect that resolves a plan against
+// real documents, so the plan-walking logic lives here rather than there.
+
+function assertScalarField(field, op, value) {
+    if (Array.isArray(value))
+        throw new Error(`Operator "${op}" isn't defined for array field "${field}" — use "includes"`);
+}
+
+function assertArrayField(field, value) {
+    if (!Array.isArray(value))
+        throw new Error(`Operator "includes" isn't defined for scalar field "${field}" — use "=="`);
+}
+
+function assertStringField(field, op, value) {
+    if (typeof value !== "string")
+        throw new Error(`Operator "${op}" isn't defined for field "${field}" unless its value is a string`);
+}
+
+// A field that's absent from frontmatter and one explicitly written `null`
+// are the same case throughout — see "comparing against null" in
+// querying-reference.
+function evaluateFilter(fields, field, op, value) {
+    const raw = fields[field];
+    const fieldValue = raw === undefined ? null : raw;
+    const isNullish = fieldValue === null;
+
+    switch (op) {
+        case "==":
+            if (value === null) return isNullish;
+            if (isNullish) return false;
+            assertScalarField(field, op, fieldValue);
+            return fieldValue === value;
+
+        case "!=":
+            if (value === null) return !isNullish;
+            if (isNullish) return true;
+            assertScalarField(field, op, fieldValue);
+            return fieldValue !== value;
+
+        case "<":
+        case "<=":
+        case ">":
+        case ">=":
+            if (isNullish) return false;
+            assertScalarField(field, op, fieldValue);
+            if (op === "<") return fieldValue < value;
+            if (op === "<=") return fieldValue <= value;
+            if (op === ">") return fieldValue > value;
+            return fieldValue >= value;
+
+        case "includes":
+            if (isNullish) return false;
+            assertArrayField(field, fieldValue);
+            return fieldValue.includes(value);
+
+        case "contains":
+            if (isNullish) return false;
+            assertStringField(field, op, fieldValue);
+            return fieldValue.includes(value);
+
+        case "startsWith":
+            if (isNullish) return false;
+            assertStringField(field, op, fieldValue);
+            return fieldValue.startsWith(value);
+
+        case "endsWith":
+            if (isNullish) return false;
+            assertStringField(field, op, fieldValue);
+            return fieldValue.endsWith(value);
+
+        default:
+            throw new Error(`Unknown query operator "${op}"`);
+    }
+}
+
+// Phase 1 (selection): AND every `filter`/`union` tuple in `plan` against
+// one candidate's frontmatter `fields` — `sort`/`limit`/`offset` tuples are
+// shaping-phase only and are skipped here. A `union` tuple ORs its two
+// sub-plans, each itself AND-ed internally by the same recursion — this is
+// what makes `union`'s per-branch dedupe implicit: a document is tested
+// once against the merged predicate rather than merged from two separately
+// collected lists.
+function planMatches(fields, plan) {
+    return plan.every(([kind, ...rest]) => {
+        if (kind === "filter") {
+            const [field, op, value] = rest;
+            return evaluateFilter(fields, field, op, value);
+        }
+
+        if (kind === "union") {
+            const [qa, qb] = rest;
+            return planMatches(fields, qa) || planMatches(fields, qb);
+        }
+
+        return true;
+    });
+}
+
+// Phase 2 (shaping): sort, then offset, then limit, in that fixed order
+// regardless of where each tuple sits in `plan` — and only the last
+// occurrence of each kind takes effect, per "execution order" in
+// querying-reference.
+function shapeResults(plan, docs) {
+    let sortTuple, offsetTuple, limitTuple;
+
+    for (const tuple of plan) {
+        if (tuple[0] === "sort") sortTuple = tuple;
+        else if (tuple[0] === "offset") offsetTuple = tuple;
+        else if (tuple[0] === "limit") limitTuple = tuple;
+    }
+
+    let result = docs;
+
+    if (sortTuple) {
+        const [, field, dir] = sortTuple;
+        const factor = dir === "desc" ? -1 : 1;
+        result = [...result].sort((a, b) => {
+            const av = a.fields[field] ?? null;
+            const bv = b.fields[field] ?? null;
+            if (av < bv) return -factor;
+            if (av > bv) return factor;
+            return 0;
+        });
+    }
+
+    if (offsetTuple) result = result.slice(offsetTuple[1]);
+    if (limitTuple) result = result.slice(0, limitTuple[1]);
+
+    return result;
+}
+
 // The `.nfos` store backing `save`/`load` lives next to the document, same
 // basename, e.g. "widget.nfox" -> "widget.nfos" — a sibling file rather than
 // something under the document's own frontmatter/model so it persists across
@@ -195,6 +328,22 @@ export function runCli(filePath, { screen = createScreen(), openExternal = openE
             const store = readStore(storePathFor(currentPath));
             const raw = store.get(String(key));
             return raw === undefined ? fallback : JSON.parse(raw);
+        },
+
+        // Resolves a plan (see querying-reference) to matching documents, as
+        // `{ title, path }` objects — same shape `search()` already returns.
+        // Reads frontmatter only, like `search`, so one malformed document
+        // body can't break a query that never asked for its content.
+        list(plan) {
+            const candidates = collectDocumentPaths(rootDir).map(absPath => {
+                const { frontmatter } = parseFrontmatter(readFileSync(absPath, "utf8"));
+                const relPath = relative(rootDir, absPath).split(sep).join("/");
+                const title = frontmatter.title !== undefined ? String(frontmatter.title) : basename(relPath, ".nfox");
+                return { title, path: "/" + relPath, fields: frontmatter };
+            });
+
+            const selected = candidates.filter(doc => planMatches(doc.fields, plan));
+            return shapeResults(plan, selected).map(({ title, path }) => ({ title, path }));
         }
     };
 

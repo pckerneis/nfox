@@ -93,8 +93,13 @@ function parseYamlish(lines) {
 }
 
 // Splits a leading `---`-delimited frontmatter block off `text`, returning
-// its parsed fields (currently just `title` and `model`) alongside the
-// remaining body. Documents with no frontmatter block get an empty model.
+// its parsed fields alongside the remaining body. `model` is always present
+// (empty if absent); every other top-level key (`title`, or any
+// author-defined field like `status`/`tag`/`updated`) is carried through
+// as-is — these are what a plan's `filterBy`/`sortBy` query against, so none
+// of them can be dropped here even though only `title`/`model` have a
+// dedicated meaning elsewhere in the language. Documents with no
+// frontmatter block get an empty model.
 export function parseFrontmatter(text) {
     const lines = text.replace(/\r/g, "").split("\n");
 
@@ -109,11 +114,8 @@ export function parseFrontmatter(text) {
     if (end === -1)
         return { frontmatter: { model: {} }, body: text };
 
-    const parsed = parseYamlish(lines.slice(1, end));
-    const frontmatter = { model: parsed.model ?? {} };
-
-    if (parsed.title !== undefined)
-        frontmatter.title = parsed.title;
+    const { model, ...fields } = parseYamlish(lines.slice(1, end));
+    const frontmatter = { ...fields, model: model ?? {} };
 
     return { frontmatter, body: lines.slice(end + 1).join("\n") };
 }

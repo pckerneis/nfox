@@ -258,7 +258,20 @@ const FUNCTIONS = {
     prepend: (arr, value) => [value, ...arr],
     concat: (a, b) => [...a, ...b],
     includes: (arr, value) => arr.includes(value),
-    slice: (arr, start, end) => arr.slice(start, end)
+    slice: (arr, start, end) => arr.slice(start, end),
+
+    // A "plan" (see querying-reference) is just an array of tuples — these
+    // four are `push(q, [...])` under a name, plus `union`, which starts a
+    // fresh plan wrapping its two arguments rather than extending one. Pure
+    // and backend-agnostic like the rest of this table: building a plan
+    // never touches storage, only `list` (a statement effect, not a
+    // function) does.
+    query: () => [],
+    filterBy: (q, field, op, value) => [...q, ["filter", field, op, value]],
+    sortBy: (q, field, dir) => [...q, ["sort", field, dir]],
+    limit: (q, n) => [...q, ["limit", n]],
+    offset: (q, n) => [...q, ["offset", n]],
+    union: (qa, qb) => [["union", qa, qb]]
 };
 
 export function evaluate(node, state = {}) {

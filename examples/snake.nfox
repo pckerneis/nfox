@@ -1,5 +1,6 @@
 ---
 title: snake
+author: pck404
 model:
   body: [255, 254, 253, 252]
   dx: 1
