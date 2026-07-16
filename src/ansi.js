@@ -83,18 +83,36 @@ export function visibleLength(text) {
     return text.replace(ANSI_PATTERN, "").length;
 }
 
+// Tracks which ANSI codes are still "open" (emitted since the last RESET) as
+// wrapping consumes a word, so a break can be inserted mid-span without
+// losing track of what style was active there. A blanket RESET (rather than
+// a scoped pop) always clears the whole list — that mirrors how every
+// renderInlineAnsi span actually closes itself (its own opening code(s) +
+// one plain RESET), so this stays accurate for the un-nested case the codebase
+// produces even though it doesn't model a "restore outer style" pop.
+function trackActiveCodes(activeCodes, word) {
+    for (const code of word.match(ANSI_PATTERN) ?? []) {
+        if (code === styles.RESET)
+            activeCodes.length = 0;
+        else
+            activeCodes.push(code);
+    }
+}
+
 function wrapWordsToLines(text, width, indent) {
     const lines = [];
     const words = text.split(" ");
     let currentLine = " ".repeat(indent);
+    const activeCodes = [];
 
     for (const word of words) {
         if (visibleLength(currentLine + word) > width) {
-            lines.push(currentLine.trimEnd());
-            currentLine = " ".repeat(indent) + word + " ";
+            lines.push(activeCodes.length ? currentLine.trimEnd() + styles.RESET : currentLine.trimEnd());
+            currentLine = " ".repeat(indent) + activeCodes.join("") + word + " ";
         } else {
             currentLine += word + " ";
         }
+        trackActiveCodes(activeCodes, word);
     }
 
     if (currentLine.trim() !== "") {
