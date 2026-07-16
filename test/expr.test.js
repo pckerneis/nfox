@@ -177,6 +177,75 @@ describe("parseExpression / evaluate - member access", () => {
 
 });
 
+describe("parseExpression / evaluate - arrays", () => {
+
+    test("evaluates an array literal", () => {
+        assert.deepEqual(evalExpr("[1, 2, 3]"), [1, 2, 3]);
+    });
+
+    test("evaluates an empty array literal", () => {
+        assert.deepEqual(evalExpr("[]"), []);
+    });
+
+    test("array literal elements can be arbitrary expressions", () => {
+        assert.deepEqual(evalExpr("[1 + 1, x ? 2 : 3, [4]]", { x: false }), [2, 3, [4]]);
+    });
+
+    test("indexes into an array by position", () => {
+        assert.equal(evalExpr("body[0]", { body: [10, 20, 30] }), 10);
+        assert.equal(evalExpr("body[2]", { body: [10, 20, 30] }), 30);
+    });
+
+    test("index expression can itself be computed", () => {
+        assert.equal(evalExpr("body[i + 1]", { body: [10, 20, 30], i: 1 }), 30);
+    });
+
+    test("returns undefined for an out-of-range index rather than throwing", () => {
+        assert.equal(evalExpr("body[9]", { body: [1, 2] }), undefined);
+    });
+
+    test("chains index and member access", () => {
+        assert.equal(evalExpr("body[0].length", { body: [[1, 2, 3]] }), 3);
+    });
+
+    test("throws when a closing bracket is missing", () => {
+        assert.throws(() => parseExpression("body[0"), /Expected "\]"/);
+    });
+
+    test("head, tail, and last", () => {
+        assert.equal(evalExpr("head(body)", { body: [1, 2, 3] }), 1);
+        assert.deepEqual(evalExpr("tail(body)", { body: [1, 2, 3] }), [2, 3]);
+        assert.equal(evalExpr("last(body)", { body: [1, 2, 3] }), 3);
+    });
+
+    test("push, pop, and prepend return new arrays without mutating the original", () => {
+        const body = [1, 2, 3];
+        assert.deepEqual(evalExpr("push(body, 4)", { body }), [1, 2, 3, 4]);
+        assert.deepEqual(evalExpr("pop(body)", { body }), [1, 2]);
+        assert.deepEqual(evalExpr("prepend(body, 0)", { body }), [0, 1, 2, 3]);
+        assert.deepEqual(body, [1, 2, 3]);
+    });
+
+    test("concat joins two arrays", () => {
+        assert.deepEqual(evalExpr("concat(a, b)", { a: [1, 2], b: [3, 4] }), [1, 2, 3, 4]);
+    });
+
+    test("includes checks membership", () => {
+        assert.equal(evalExpr("includes(body, 2)", { body: [1, 2, 3] }), true);
+        assert.equal(evalExpr("includes(body, 9)", { body: [1, 2, 3] }), false);
+    });
+
+    test("slice returns a sub-array, with an optional end", () => {
+        assert.deepEqual(evalExpr("slice(body, 1)", { body: [1, 2, 3, 4] }), [2, 3, 4]);
+        assert.deepEqual(evalExpr("slice(body, 1, 3)", { body: [1, 2, 3, 4] }), [2, 3]);
+    });
+
+    test("array.length works via member access", () => {
+        assert.equal(evalExpr("body.length", { body: [1, 2, 3] }), 3);
+    });
+
+});
+
 describe("parseExpression - error handling", () => {
 
     test("throws on an unterminated string", () => {

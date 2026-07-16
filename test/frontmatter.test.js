@@ -71,6 +71,36 @@ describe("parseFrontmatter", () => {
         assert.equal(body, "---\ntitle: oops\n");
     });
 
+    test("parses a flat array of numbers", () => {
+        const text = ["---", "model:", "  body: [255, 254, 253, 252]", "---", ""].join("\n");
+        const { frontmatter } = parseFrontmatter(text);
+        assert.deepEqual(frontmatter.model, { body: [255, 254, 253, 252] });
+    });
+
+    test("parses an empty array", () => {
+        const text = ["---", "model:", "  items: []", "---", ""].join("\n");
+        const { frontmatter } = parseFrontmatter(text);
+        assert.deepEqual(frontmatter.model, { items: [] });
+    });
+
+    test("parses an array of mixed scalars, including quoted strings with commas", () => {
+        const text = ["---", 'model:', '  items: [1, true, "a, b", hello]', "---", ""].join("\n");
+        const { frontmatter } = parseFrontmatter(text);
+        assert.deepEqual(frontmatter.model, { items: [1, true, "a, b", "hello"] });
+    });
+
+    test("parses a nested array", () => {
+        const text = ["---", "model:", "  grid: [[1, 2], [3, 4]]", "---", ""].join("\n");
+        const { frontmatter } = parseFrontmatter(text);
+        assert.deepEqual(frontmatter.model, { grid: [[1, 2], [3, 4]] });
+    });
+
+    test("array field can sit alongside other model fields", () => {
+        const text = ["---", "model:", "  body: [1, 2]", "  score: 0", "---", ""].join("\n");
+        const { frontmatter } = parseFrontmatter(text);
+        assert.deepEqual(frontmatter.model, { body: [1, 2], score: 0 });
+    });
+
     test("throws on a malformed frontmatter line", () => {
         assert.throws(
             () => parseFrontmatter("---\nnot a key line\n---\n"),

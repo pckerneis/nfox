@@ -5,7 +5,7 @@
 // shape as parse.js's inline parsers.
 
 const TWO_CHAR_OPS = ["==", "!=", "<=", ">=", "&&", "||"];
-const ONE_CHAR_OPS = "+-*/%<>!?:(),.";
+const ONE_CHAR_OPS = "+-*/%<>!?:(),.[]";
 
 function tokenize(text) {
     const tokens = [];
@@ -134,18 +134,26 @@ export function parseExpression(text) {
         return parsePostfix();
     }
 
-    // Postfix `.property` access, e.g. `doc.title` — chains (`a.b.c`) fall
-    // out of the loop naturally. Sits above parsePrimary so it also applies
-    // to a call's result or a parenthesized expression, not just a bare ident.
+    // Postfix `.property` access, e.g. `doc.title`, and `[index]` access,
+    // e.g. `body[0]` — chains (`a.b[0].c`) fall out of the loop naturally.
+    // Sits above parsePrimary so it also applies to a call's result or a
+    // parenthesized expression, not just a bare ident.
     function parsePostfix() {
         let node = parsePrimary();
 
-        while (atOp(".")) {
-            next();
-            const token = peek();
-            if (token.type !== "ident") throw new Error(`Expected a property name after "." in expression: "${text}"`);
-            next();
-            node = { type: "member", object: node, property: token.value };
+        while (atOp(".") || atOp("[")) {
+            if (atOp(".")) {
+                next();
+                const token = peek();
+                if (token.type !== "ident") throw new Error(`Expected a property name after "." in expression: "${text}"`);
+                next();
+                node = { type: "member", object: node, property: token.value };
+            } else {
+                next();
+                const index = parseTernary();
+                expectOp("]");
+                node = { type: "index", object: node, index };
+            }
         }
 
         return node;
@@ -169,6 +177,20 @@ export function parseExpression(text) {
             const inner = parseTernary();
             expectOp(")");
             return inner;
+        }
+
+        if (atOp("[")) {
+            next();
+            const elements = [];
+            if (!atOp("]")) {
+                elements.push(parseTernary());
+                while (atOp(",")) {
+                    next();
+                    elements.push(parseTernary());
+                }
+            }
+            expectOp("]");
+            return { type: "array", elements };
         }
 
         if (token.type === "ident") {
@@ -221,7 +243,22 @@ const FUNCTIONS = {
     exp: Math.exp,
     min: (...args) => Math.min(...args),
     max: (...args) => Math.max(...args),
-    charAt: (str, index) => String(str).charAt(index)
+    charAt: (str, index) => String(str).charAt(index),
+
+    // Array functions are pure and immutable — each returns a new array (or
+    // element) rather than mutating its argument, matching the rest of this
+    // table. Note `push`/`pop` therefore differ from JS's mutating
+    // `Array.prototype` methods of the same name: they always return an
+    // array, never the removed/added element.
+    head: arr => arr[0],
+    tail: arr => arr.slice(1),
+    last: arr => arr[arr.length - 1],
+    push: (arr, value) => [...arr, value],
+    pop: arr => arr.slice(0, -1),
+    prepend: (arr, value) => [value, ...arr],
+    concat: (a, b) => [...a, ...b],
+    includes: (arr, value) => arr.includes(value),
+    slice: (arr, start, end) => arr.slice(start, end)
 };
 
 export function evaluate(node, state = {}) {
@@ -248,6 +285,15 @@ export function evaluate(node, state = {}) {
         case "member": {
             const object = evaluate(node.object, state);
             return object == null ? undefined : object[node.property];
+        }
+
+        case "array":
+            return node.elements.map(element => evaluate(element, state));
+
+        case "index": {
+            const object = evaluate(node.object, state);
+            const index = evaluate(node.index, state);
+            return object == null ? undefined : object[index];
         }
 
         case "unary": {

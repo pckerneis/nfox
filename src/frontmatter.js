@@ -17,7 +17,43 @@ function coerceScalar(raw) {
     if (value.length >= 2 && ((value[0] === '"' && value.at(-1) === '"') || (value[0] === "'" && value.at(-1) === "'")))
         return value.slice(1, -1);
 
+    if (value.length >= 2 && value[0] === "[" && value.at(-1) === "]")
+        return splitTopLevelCommas(value.slice(1, -1)).map(coerceScalar);
+
     return value;
+}
+
+// Splits a `[...]` array literal's interior on top-level commas, so elements
+// can themselves be nested array literals or quoted strings containing
+// commas without being split early.
+function splitTopLevelCommas(text) {
+    if (text.trim() === "")
+        return [];
+
+    const parts = [];
+    let depth = 0;
+    let quote = null;
+    let start = 0;
+
+    for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+
+        if (quote) {
+            if (ch === quote) quote = null;
+        } else if (ch === '"' || ch === "'") {
+            quote = ch;
+        } else if (ch === "[") {
+            depth++;
+        } else if (ch === "]") {
+            depth--;
+        } else if (ch === "," && depth === 0) {
+            parts.push(text.slice(start, i));
+            start = i + 1;
+        }
+    }
+
+    parts.push(text.slice(start));
+    return parts;
 }
 
 // Turns indented `key: value` lines into a (possibly nested) plain object.
