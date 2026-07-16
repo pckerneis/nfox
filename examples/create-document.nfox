@@ -1,9 +1,8 @@
 ---
 title: create a document
 author: pck404
-model:
-  title: ""
-  body: ""
+docTitle: ""
+body: ""
 ---
 
 # create a document
@@ -15,7 +14,7 @@ right here in this folder.
 `Enter` activates whichever one is focused (or, inside the content field,
 inserts a newline instead).
 
-**Title**: [input:title]
+**Title**: [input:docTitle]
 
 **Content**:
 
@@ -24,5 +23,5 @@ inserts a newline instead).
 [action:create|Create document]
 
 @on action:create
-create(title, "# " + title + "\n\n" + body)
+create(docTitle, "# " + docTitle + "\n\n" + body)
 @end

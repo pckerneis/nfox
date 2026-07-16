@@ -93,18 +93,17 @@ function parseYamlish(lines) {
 }
 
 // Splits a leading `---`-delimited frontmatter block off `text`, returning
-// its parsed fields alongside the remaining body. `model` is always present
-// (empty if absent); every other top-level key (`title`, or any
-// author-defined field like `status`/`tag`/`updated`) is carried through
-// as-is — these are what a plan's `filterBy`/`sortBy` query against, so none
-// of them can be dropped here even though only `title`/`model` have a
-// dedicated meaning elsewhere in the language. Documents with no
-// frontmatter block get an empty model.
+// its parsed fields alongside the remaining body. Every top-level key
+// (`title`, or any author-defined field like `status`/`tag`/`updated`) is
+// carried through as-is — these are both what a plan's `filterBy`/`sortBy`
+// query against, and the document's initial `state`, so none of them can be
+// dropped here even though only `title` has a dedicated meaning elsewhere in
+// the language. Documents with no frontmatter block get an empty object.
 export function parseFrontmatter(text) {
     const lines = text.replace(/\r/g, "").split("\n");
 
     if (lines[0]?.trim() !== FENCE)
-        return { frontmatter: { model: {} }, body: text };
+        return { frontmatter: {}, body: text };
 
     const end = lines.findIndex((line, i) => i > 0 && line.trim() === FENCE);
 
@@ -112,10 +111,9 @@ export function parseFrontmatter(text) {
     // document that happens to start with an `hr` — fall back to treating
     // the whole thing as body rather than raising a false-positive error.
     if (end === -1)
-        return { frontmatter: { model: {} }, body: text };
+        return { frontmatter: {}, body: text };
 
-    const { model, ...fields } = parseYamlish(lines.slice(1, end));
-    const frontmatter = { ...fields, model: model ?? {} };
+    const frontmatter = parseYamlish(lines.slice(1, end));
 
     return { frontmatter, body: lines.slice(end + 1).join("\n") };
 }

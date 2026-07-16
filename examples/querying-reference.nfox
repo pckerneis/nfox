@@ -1,9 +1,8 @@
 ---
 title: querying reference
 author: pck404
-model:
-  savedQuery: [["filter", "author", "==", "pck404"], ["sort", "title", "desc"]]
-  lastCount: 0
+savedQuery: [["filter", "author", "==", "pck404"], ["sort", "title", "desc"]]
+lastCount: 0
 ---
 # querying reference
 
@@ -25,7 +24,7 @@ already supports today, since arrays can nest (`[[1, 2], [3, 4]]`, per
 ```
 
 That's it — no dedicated "query" type, no serialization format, no second
-grammar. It's storable in `model:` for the same reason a plain array is
+grammar. It's storable in frontmatter for the same reason a plain array is
 storable: it already is one.
 
 ## building a plan
@@ -192,7 +191,7 @@ exactly like any other array `state` holds.
 
 ## storing and re-running a plan
 
-A plan is an ordinary (nested) array, so it survives in `model:` like any
+A plan is an ordinary (nested) array, so it survives in frontmatter like any
 other field — no restriction, unlike `list()`'s per-item `.property`
 objects which only exist transiently. That's what this document's own
 `savedQuery:` frontmatter field is, live at the top of this page.
@@ -208,11 +207,10 @@ lastCount = docs.length
 
 Because a plan is just array-literal syntax, an author can write one
 directly into frontmatter — reusing syntax they already know from
-`model:`'s scalar/array fields, no new quoting rules:
+frontmatter's own scalar/array fields, no new quoting rules:
 
 ```
-model:
-  savedQuery: [["filter", "tag", "includes", "bug"], ["limit", 20]]
+savedQuery: [["filter", "tag", "includes", "bug"], ["limit", 20]]
 ```
 
 This is fine for an author editing frontmatter, but `[["filter","tag",...`

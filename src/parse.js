@@ -1255,7 +1255,7 @@ export function parseDocument(text) {
 
     const document = {
         type: "document",
-        model: frontmatter.model,
+        model: frontmatter,
         children: parseBlocks(new Cursor(body))
     };
 

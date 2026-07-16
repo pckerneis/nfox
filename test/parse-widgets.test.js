@@ -10,18 +10,17 @@ describe("parseDocument - frontmatter", () => {
         assert.equal(ast.title, undefined);
     });
 
-    test("attaches title and model from a frontmatter block", () => {
+    test("attaches title and every frontmatter field as the model", () => {
         const ast = parseDocument([
             "---",
             "title: demo",
-            "model:",
-            "  count: 1",
+            "count: 1",
             "---",
             "# Hello"
         ].join("\n"));
 
         assert.equal(ast.title, "demo");
-        assert.deepEqual(ast.model, { count: 1 });
+        assert.deepEqual(ast.model, { title: "demo", count: 1 });
         assert.equal(ast.children.length, 1);
         assert.equal(ast.children[0].type, "heading");
     });

@@ -1,8 +1,7 @@
 ---
 title: persisted counter
 author: pck404
-model:
-  count: 0
+count: 0
 ---
 
 # persisted counter

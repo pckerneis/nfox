@@ -1,12 +1,11 @@
 ---
 title: widget reference
 author: pck404
-model:
-  rows: 2
-  presses: 0
-  name: you
-  bio: ""
-  ascii: false
+rows: 2
+presses: 0
+name: you
+bio: ""
+ascii: false
 ---
 # widget reference
 
@@ -289,8 +288,8 @@ querying-reference for the full plan-building API (filtering, sorting,
 statement-with-a-return-value, like `list`) read and write a small
 key/value store that lives next to this document on disk — a `.nfos` file
 with the same name — so it survives closing and reopening the document,
-unlike `state`, which always restarts from the frontmatter's `model:` on
-every open. `load` returns `fallback` if `key` has never been saved. See
+unlike `state`, which always restarts from frontmatter on every open. `load`
+returns `fallback` if `key` has never been saved. See
 [persisted counter](persisted-counter) for a working example that loads a
 saved count on `@on open` and saves it again on every button press.
 

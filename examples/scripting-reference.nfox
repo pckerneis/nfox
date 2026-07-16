@@ -1,11 +1,10 @@
 ---
 title: scripting reference
 author: pck404
-model:
-  clicks: 0
-  items: [3, 1, 4, 1, 5, 9, 2, 6]
-  toggled: false
-  bumps: 0
+clicks: 0
+items: [3, 1, 4, 1, 5, 9, 2, 6]
+toggled: false
+bumps: 0
 ---
 # scripting reference
 
@@ -19,17 +18,20 @@ plan-building functions `list` resolves.
 
 ## state
 
-`state` starts from frontmatter's `model:` block, one field per indented
-line — a number, `true`/`false`, a quoted string, or a `[...]` array literal
-(arrays can nest: `[[1, 2], [3, 4]]`). Two fields exist on every document
-without being declared: `frame` (an int, counts up once per tick) and `time`
-(ms elapsed alongside it) — both start at `0` and only move once the document
-opts into `## the clock` below. A handler can also introduce a brand new
-field just by assigning to it (`docs = list(query())`, say) — nothing has to
-pre-declare it in `model:` first.
+`state` starts from every top-level frontmatter field, one per line — a
+number, `true`/`false`, a quoted string, or a `[...]` array literal (arrays
+can nest: `[[1, 2], [3, 4]]`). That includes `title`/`author` and anything
+else declared up there, not just fields invented for scripting — a plan's
+`filterBy`/`sortBy` (see [querying reference](querying-reference)) reads the
+very same frontmatter. Two fields exist on every document without being
+declared: `frame` (an int, counts up once per tick) and `time` (ms elapsed
+alongside it) — both start at `0` and only move once the document opts into
+`## the clock` below. A handler can also introduce a brand new field just by
+assigning to it (`docs = list(query())`, say) — nothing has to be declared in
+frontmatter first.
 
-`state` always restarts from `model:` when the document is (re)opened; only
-`save`/`load` (`## effects`) survive past that.
+`state` always restarts from frontmatter when the document is (re)opened;
+only `save`/`load` (`## effects`) survive past that.
 
 Live right now: clicks = {clicks}, items = {items}, frame = {frame}.
 
@@ -152,15 +154,15 @@ clicks is still zero — press one of the buttons above.
 
 `@for name in expr` / `@end` renders its body once per array element,
 binding `name` to that element. The array has to come from somewhere other
-than `model:` scalars — an effect's return value (`## effects`) is the usual
-source.
+than a frontmatter scalar — an effect's return value (`## effects`) is the
+usual source.
 
 ## events
 
 - `@on open` — fires once, right when the document is opened, before the
   first frame is drawn. The only handler that runs before anything is on
   screen, so it's where a value gets seeded from `load(...)` instead of
-  `model:` (see [persisted counter](persisted-counter)).
+  frontmatter (see [persisted counter](persisted-counter)).
 - `@on tick` — fires once per frame while `## the clock` is running.
 - `@on action:id` — fires when `[action:id|label]` is activated (Enter, while
   focused).

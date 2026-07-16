@@ -58,8 +58,7 @@ describe("runCli - actions", () => {
     test("activating a focused action button runs its handler and re-renders", () => {
         const filePath = writeDoc("action.nfox", [
             "---",
-            "model:",
-            "  presses: 0",
+            "presses: 0",
             "---",
             "[action:demo|press me] Presses: {presses}",
             "",
@@ -83,8 +82,7 @@ describe("runCli - actions", () => {
     test("Tab cycles focus between two actions, and Enter only activates the focused one", () => {
         const filePath = writeDoc("actions-two.nfox", [
             "---",
-            "model:",
-            "  rows: 2",
+            "rows: 2",
             "---",
             "{rows} [action:more|add] [action:fewer|remove]",
             "",
@@ -117,8 +115,7 @@ describe("runCli - focus and viewport", () => {
         const filler = Array.from({ length: 20 }, (_, i) => `filler ${i}`).join("\n\n");
         const filePath = writeDoc("scroll-reset.nfox", [
             "---",
-            "model:",
-            "  presses: 0",
+            "presses: 0",
             "---",
             "[action:demo|press me] Presses: {presses}",
             "",
@@ -147,8 +144,7 @@ describe("runCli - focus and viewport", () => {
         const filler = n => Array.from({ length: n }, (_, i) => `filler ${i}`).join("\n\n");
         const filePath = writeDoc("resize-reset.nfox", [
             "---",
-            "model:",
-            "  presses: 0",
+            "presses: 0",
             "---",
             filler(4),
             "",
@@ -183,8 +179,7 @@ describe("runCli - focus and viewport", () => {
         const filler = i => `filler ${i}`;
         const filePath = writeDoc("visible-jump.nfox", [
             "---",
-            "model:",
-            "  lastFired: \"\"",
+            "lastFired: \"\"",
             "---",
             "Last: {lastFired}",
             "",
@@ -432,8 +427,7 @@ describe("runCli - input fields", () => {
     test("typing appends to the bound state field; backspace removes the last character", () => {
         const filePath = writeDoc("input.nfox", [
             "---",
-            "model:",
-            "  name: \"\"",
+            "name: \"\"",
             "---",
             "Name: [input:name] live: {name}"
         ].join("\n"));
@@ -460,8 +454,7 @@ describe("runCli - input fields", () => {
     test("Left/Right move the caret so typing and backspace act at that position, not always the end", () => {
         const filePath = writeDoc("input-caret.nfox", [
             "---",
-            "model:",
-            "  name: \"ac\"",
+            "name: \"ac\"",
             "---",
             "Name: [input:name] live: {name}"
         ].join("\n"));
@@ -481,9 +474,8 @@ describe("runCli - input fields", () => {
     test("refocusing a field resets its caret to the end", () => {
         const filePath = writeDoc("input-refocus.nfox", [
             "---",
-            "model:",
-            "  a: \"xy\"",
-            "  b: \"\"",
+            "a: \"xy\"",
+            "b: \"\"",
             "---",
             "[input:a] [input:b] live a: {a}"
         ].join("\n"));
@@ -503,8 +495,7 @@ describe("runCli - input fields", () => {
 
         const filePath = writeDoc("input-caret-blink.nfox", [
             "---",
-            "model:",
-            "  name: \"ab\"",
+            "name: \"ab\"",
             "---",
             "[input:name]"
         ].join("\n"));
@@ -543,8 +534,7 @@ describe("runCli - textarea fields", () => {
     test("typing appends to the bound state field; Enter inserts a newline; backspace removes the last character", () => {
         const filePath = writeDoc("textarea.nfox", [
             "---",
-            "model:",
-            "  body: \"\"",
+            "body: \"\"",
             "---",
             "[textarea:body]"
         ].join("\n"));
@@ -573,8 +563,7 @@ describe("runCli - textarea fields", () => {
     test("Left crosses a line break, landing the caret at the end of the previous line", () => {
         const filePath = writeDoc("textarea-caret.nfox", [
             "---",
-            "model:",
-            "  body: \"\"",
+            "body: \"\"",
             "---",
             "[textarea:body]"
         ].join("\n"));
@@ -659,8 +648,7 @@ describe("runCli - save/load actions", () => {
         writeFileSync(join(dir, "restore.nfos"), "count=41\n");
         const filePath = writeDoc("restore.nfox", [
             "---",
-            "model:",
-            "  count: 0",
+            "count: 0",
             "---",
             "@on open",
             "count = load(\"count\", 0)",
@@ -678,8 +666,7 @@ describe("runCli - save/load actions", () => {
     test("load falls back to its default when the key hasn't been saved", () => {
         const filePath = writeDoc("no-store.nfox", [
             "---",
-            "model:",
-            "  count: 0",
+            "count: 0",
             "---",
             "@on open",
             "count = load(\"count\", 42)",
@@ -697,8 +684,7 @@ describe("runCli - save/load actions", () => {
     test("save then load round-trips through the same .nfos file", () => {
         const filePath = writeDoc("roundtrip.nfox", [
             "---",
-            "model:",
-            "  count: 0",
+            "count: 0",
             "---",
             "[action:save-it|save] [action:load-it|load]",
             "",
@@ -758,8 +744,7 @@ describe("runCli - list action used as a search box", () => {
         writeFileSync(join(siteDir, "banana.nfox"), "the banana page"); // no title -> falls back to filename
         writeFileSync(join(siteDir, "index.nfox"), [
             "---",
-            "model:",
-            "  text: \"\"",
+            "text: \"\"",
             "---",
             "[input:text] [action:search|Search]",
             "",
@@ -880,8 +865,7 @@ describe("runCli - list action (query plans)", () => {
             "status: system",
             "tag: []",
             "updated: 99",
-            "model:",
-            "  result: []",
+            "result: []",
             "---",
             "[action:run|run]",
             "",
@@ -1145,8 +1129,7 @@ describe("runCli - conditionals", () => {
     test("a conditional's rendered branch switches live as bound state changes", () => {
         const filePath = writeDoc("conditional.nfox", [
             "---",
-            "model:",
-            "  presses: 0",
+            "presses: 0",
             "---",
             "[action:demo|press me]",
             "",
@@ -1202,8 +1185,7 @@ describe("runCli - the clock", () => {
     test("@on open runs its statements exactly once before the first render", () => {
         const filePath = writeDoc("open.nfox", [
             "---",
-            "model:",
-            "  greeting: \"\"",
+            "greeting: \"\"",
             "---",
             "{greeting}",
             "",
