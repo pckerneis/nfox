@@ -744,7 +744,7 @@ describe("runCli - save/load actions", () => {
 
 });
 
-describe("runCli - search action", () => {
+describe("runCli - list action used as a search box", () => {
 
     function writeSearchSite() {
         const siteDir = join(dir, "search-site");
@@ -759,16 +759,16 @@ describe("runCli - search action", () => {
         writeFileSync(join(siteDir, "index.nfox"), [
             "---",
             "model:",
-            "  query: \"\"",
+            "  text: \"\"",
             "---",
-            "[input:query] [action:search|Search]",
+            "[input:text] [action:search|Search]",
             "",
             "@on open",
-            'docs = search("")',
+            'docs = list(filterBy(query(), "title", "contains", ""))',
             "@end",
             "",
             "@on action:search",
-            "docs = search(query)",
+            'docs = list(filterBy(query(), "title", "contains", text))',
             "@end",
             "",
             "@if docs.length == 0",
@@ -782,7 +782,7 @@ describe("runCli - search action", () => {
         return siteDir;
     }
 
-    test("shows every document by default, before typing a query", () => {
+    test("filtering title by \"contains\" with an empty needle matches every document, including one falling back to its filename", () => {
         const fake = createFakeScreen();
         runCli(writeSearchSite(), { screen: fake.screen });
 
@@ -794,7 +794,7 @@ describe("runCli - search action", () => {
         const fake = createFakeScreen();
         runCli(writeSearchSite(), { screen: fake.screen });
 
-        fake.pressText("apple"); // query input is focused by default
+        fake.pressText("Apple"); // text input is focused by default
         fake.pressKey("tab"); // -> the Search button
         fake.pressKey("enter");
 
@@ -817,7 +817,7 @@ describe("runCli - search action", () => {
         const fake = createFakeScreen();
         runCli(writeSearchSite(), { screen: fake.screen });
 
-        fake.pressText("apple");
+        fake.pressText("Apple");
         fake.pressKey("tab"); // -> Search button
         fake.pressKey("enter"); // narrows to just apple.nfox
         fake.pressKey("tab"); // -> the one result link
@@ -1001,10 +1001,25 @@ describe("runCli - list action (query plans)", () => {
         assert.doesNotMatch(fake.visibleText(), /Verified Bug/);
     });
 
-    test("list(query()) matches everything, same as search(\"\")", () => {
+    test("list(query()) — the empty plan — matches every document", () => {
         const siteDir = writeQuerySite();
         const filePath = writeQueryDoc(siteDir, "run.nfox", [
             "result = list(query())"
+        ]);
+
+        const fake = createFakeScreen();
+        runCli(filePath, { screen: fake.screen });
+        fake.pressKey("enter");
+
+        const text = fake.visibleText();
+        for (const title of ["Verified Bug", "Verified Feature", "Draft Doc", "No Status Doc"])
+            assert.match(text, new RegExp(title));
+    });
+
+    test("list() with no argument is the same as list(query()) — matches every document", () => {
+        const siteDir = writeQuerySite();
+        const filePath = writeQueryDoc(siteDir, "run.nfox", [
+            "result = list()"
         ]);
 
         const fake = createFakeScreen();

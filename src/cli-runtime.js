@@ -68,8 +68,8 @@ function withDefaultExtension(path) {
     return extname(path) ? path : path + ".nfox";
 }
 
-// Every `.nfox` file under `baseDir`, recursively — the file list `search`'s
-// effect scans before filtering by title.
+// Every `.nfox` file under `baseDir`, recursively — the file list `list`'s
+// effect scans before applying a plan's filters.
 function collectDocumentPaths(baseDir) {
     const results = [];
 
@@ -295,24 +295,6 @@ export function runCli(filePath, { screen = createScreen(), openExternal = openE
             navigateTo(target);
         },
 
-        // Every document under the root whose title (or, absent a `title:`
-        // in frontmatter, its filename) contains `query`, case-insensitively —
-        // read via parseFrontmatter alone (not the full parseDocument) so an
-        // unrelated document's malformed body can't break a search.
-        search(query) {
-            const needle = String(query ?? "").toLowerCase();
-
-            return collectDocumentPaths(rootDir)
-                .map(absPath => {
-                    const { frontmatter } = parseFrontmatter(readFileSync(absPath, "utf8"));
-                    const relPath = relative(rootDir, absPath).split(sep).join("/");
-                    const title = frontmatter.title !== undefined ? String(frontmatter.title) : basename(relPath, ".nfox");
-                    return { title, path: "/" + relPath };
-                })
-                .filter(doc => doc.title.toLowerCase().includes(needle))
-                .sort((a, b) => a.title.localeCompare(b.title));
-        },
-
         // Persists `value` under `key` in the current document's `.nfos`
         // sibling file, surviving across sessions (unlike `state`).
         save(key, value) {
@@ -331,15 +313,20 @@ export function runCli(filePath, { screen = createScreen(), openExternal = openE
         },
 
         // Resolves a plan (see querying-reference) to matching documents, as
-        // `{ title, path }` objects — same shape `search()` already returns.
-        // Reads frontmatter only, like `search`, so one malformed document
-        // body can't break a query that never asked for its content.
-        list(plan) {
+        // `{ title, path }` objects. Reads frontmatter only — not the full
+        // parseDocument — so one malformed document body can't break a query
+        // that never asked for its content. `list()` with no argument is the
+        // same as `list(query())` — the empty plan, matching everything.
+        list(plan = []) {
             const candidates = collectDocumentPaths(rootDir).map(absPath => {
                 const { frontmatter } = parseFrontmatter(readFileSync(absPath, "utf8"));
                 const relPath = relative(rootDir, absPath).split(sep).join("/");
                 const title = frontmatter.title !== undefined ? String(frontmatter.title) : basename(relPath, ".nfox");
-                return { title, path: "/" + relPath, fields: frontmatter };
+                // `fields.title` always resolves to the same fallback the
+                // result's own `title` uses — otherwise filterBy(q, "title",
+                // ...) would treat every untitled document as if `title`
+                // were absent, unlike everywhere else `title` is shown.
+                return { title, path: "/" + relPath, fields: { ...frontmatter, title } };
             });
 
             const selected = candidates.filter(doc => planMatches(doc.fields, plan));
@@ -350,7 +337,7 @@ export function runCli(filePath, { screen = createScreen(), openExternal = openE
     function loadDocument(path) {
         docType = extname(path).toLowerCase() === ".nfo" ? "nfo" : "nfox";
         // Set before running the "open" handler below, so effects it calls
-        // (create/search/save/load) see *this* document's path/dir rather
+        // (create/list/save/load) see *this* document's path/dir rather
         // than whichever document was previously on screen.
         currentDir = dirname(path);
         currentPath = path;

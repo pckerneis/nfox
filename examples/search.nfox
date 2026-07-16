@@ -2,23 +2,22 @@
 title: search
 author: pck404
 model:
-  query: ""
+  text: ""
 ---
 
 # search
 
-Search every document in this folder by title (or, for one with no
-`title:` frontmatter, its filename). Type a query and press **Search** —
-or leave it empty and press **Search** to see everything again.
+Search every document in this folder by title. Type a query and press
+**Search** — or leave it empty and press **Search** to see everything again.
 
-[input:query] [action:search|Search]
+[input:text] [action:search|Search]
 
 @on open
-docs = search("")
+docs = list(filterBy(query(), "title", "contains", ""))
 @end
 
 @on action:search
-docs = search(query)
+docs = list(filterBy(query(), "title", "contains", text))
 @end
 
 @if docs.length == 0
@@ -28,3 +27,5 @@ No matches.
 - [{doc.title}]({doc.path})
 @end
 @end
+
+Built on the query API from [querying reference](querying-reference).

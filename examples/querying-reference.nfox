@@ -10,8 +10,9 @@ model:
 This page covers **plans**: a storable value describing "which documents,
 filtered how, sorted how" — built with pure functions, resolved to actual
 documents by one effect, `list`. See [scripting reference](scripting-reference)
-for the `{expr}` language and the `create`/`search`/`save`/`load` effects
-this builds alongside.
+for the `{expr}` language and the `create`/`save`/`load` effects this builds
+alongside, and [search](search) for a small worked example: a query box built
+entirely on `filterBy` and `list`.
 
 ## what a plan is
 
@@ -35,7 +36,7 @@ returns a *new* plan rather than touching its argument.
 
 | function | tuple appended | does |
 | --- | --- | --- |
-| `query()` | *(none)* | the empty plan, `[]` — matches everything, same convention as `search("")` |
+| `query()` | *(none)* | the empty plan, `[]` — matches every document |
 | `filterBy(q, field, op, value)` | `["filter", field, op, value]` | narrows to documents whose frontmatter `field` satisfies `op` against `value` |
 | `sortBy(q, field, dir)` | `["sort", field, dir]` | orders results by `field`; `dir` is `"asc"` or `"desc"` |
 | `limit(q, n)` / `offset(q, n)` | `["limit", n]` / `["offset", n]` | bounds result size / skips the first `n`, applied after sorting — see [execution order](#execution-order-selection-then-shaping) for exactly when, and what happens if either appears more than once |
@@ -127,10 +128,7 @@ compared this way is a defined mismatch (see below), not a silent `false`
 that looks identical to "the field just didn't match."
 
 All three are case-sensitive, matching the rest of the language's string
-handling (`+` concatenation, `charAt`) — no separate case-insensitive
-variant for now. If that turns out to matter for real searches, it's a
-fifth operator (`"containsCase Insensitive"` or a `flags` argument) added
-later, not a change to these three.
+handling (`+` concatenation, `charAt`).
 
 These compile the same way `==`/`includes` do: a local scan does the
 substring/prefix/suffix check directly, while a database backend maps them
@@ -167,15 +165,15 @@ special-case a field that only some documents happen to declare.
 
 ## resolving a plan: `list`
 
-The one effect that touches storage — a statement, like `create`/`search`/
-`save`/`load` in [scripting reference](scripting-reference), so it only
-appears inside `@on ... @end`:
+The one effect that touches storage — a statement, like
+`create`/`save`/`load` in [scripting reference](scripting-reference), so it
+only appears inside `@on ... @end`:
 
 | effect | shape | does |
 | --- | --- | --- |
-| `list(q)` | `x = list(q)` | resolves a plan to matching documents, as `{ title, path }` objects — same shape `search()` already returns |
+| `list(q)` | `x = list(q)` | resolves a plan to matching documents, as `{ title, path }` objects |
 
-`list(query())` — the empty plan — matches everything, same as `search("")`.
+`list(query())` or `list()` — the empty plan — matches everything.
 
 Because `list` is the only step that reaches disk, it's the only place a
 backend has to be fast. By the time it runs, the whole plan is visible at
@@ -190,12 +188,12 @@ flavor of the platform.
 
 Once `list(q)` has run, the result is a plain concrete array again — ordinary
 `filterBy`-on-an-array-of-objects, in-memory, no plan involved, works on it
-exactly like `search()`'s result already does today.
+exactly like any other array `state` holds.
 
 ## storing and re-running a plan
 
 A plan is an ordinary (nested) array, so it survives in `model:` like any
-other field — no restriction, unlike `search()`'s per-item `.property`
+other field — no restriction, unlike `list()`'s per-item `.property`
 objects which only exist transiently. That's what this document's own
 `savedQuery:` frontmatter field is, live at the top of this page.
 
