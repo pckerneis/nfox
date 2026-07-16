@@ -82,7 +82,7 @@ describe("renderAsAnsi", () => {
         }
         assert.equal(
             result.replace(/\n/g, " "),
-            "some words then \x1b[1mbold text\x1b[0m continues on"
+            "some words then \x1b[1mbold\x1b[0m \x1b[1mtext\x1b[0m continues on"
         );
     });
 
