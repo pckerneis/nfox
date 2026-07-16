@@ -512,6 +512,37 @@ describe("buildLayout - focusables", () => {
         assert.equal(countFocusStyle(caretOff.lines[0].text), 2);
     });
 
+    // The default theme's "field-selection" role resolves to fg 15 bg 4 — a
+    // mouse drag-selection's highlight, distinct from the field-focus colour
+    // used by the brackets/caret.
+    const SELECTION_STYLE = "\x1b[38;5;15m\x1b[48;5;4m";
+
+    test("highlights a non-empty selection range in an input instead of the caret", () => {
+        const ast = doc([{ type: "paragraph", children: [{ type: "input", name: "n" }] }]);
+        const focus = { input: "n", caretVisible: true, caretPos: 2, selection: { start: 0, end: 2 } };
+        const layout = buildLayout(ast, 80, { n: "abcd" }, focus);
+        assert.ok(layout.lines[0].text.includes(SELECTION_STYLE));
+        // the caret's own highlight is suppressed while a selection is shown
+        assert.equal(countFocusStyle(layout.lines[0].text), 2);
+    });
+
+    test("an empty selection (anchor == caret) shows the caret as usual, not a selection", () => {
+        const ast = doc([{ type: "paragraph", children: [{ type: "input", name: "n" }] }]);
+        const focus = { input: "n", caretVisible: true, caretPos: 1, selection: { start: 1, end: 1 } };
+        const layout = buildLayout(ast, 80, { n: "abcd" }, focus);
+        assert.ok(!layout.lines[0].text.includes(SELECTION_STYLE));
+        assert.equal(countFocusStyle(layout.lines[0].text), 3);
+    });
+
+    test("splits a textarea selection across raw lines, translating the flat range to each line's own columns", () => {
+        const ast = doc([{ type: "paragraph", children: [{ type: "textarea", name: "body" }] }]);
+        // value: "one\ntwo" (indices: o0 n1 e2 \n3 t4 w5 o6) -> selection [2, 5) spans "e" (end of line 0) through "tw" (start of line 1)
+        const focus = { textarea: "body", caretVisible: true, caretPos: 5, selection: { start: 2, end: 5 } };
+        const layout = buildLayout(ast, 80, { body: "one\ntwo" }, focus);
+        assert.ok(layout.lines[0].text.includes(SELECTION_STYLE));
+        assert.ok(layout.lines[1].text.includes(SELECTION_STYLE));
+    });
+
     test("an unfocused input's minimum width always reserves one blank column past the value", () => {
         const ast = doc([{ type: "paragraph", children: [{ type: "input", name: "n" }] }]);
         const short = buildLayout(ast, 80, { n: "ab" });
@@ -555,6 +586,102 @@ describe("buildLayout - focusables", () => {
         const focused = buildLayout(ast, 80, { items: [1, 2] }, { link: { blockIndex: 0, node: linkNode } });
         assert.ok(focused.lines[0].text.includes(FOCUS_STYLE));
         assert.ok(!focused.lines[1].text.includes(FOCUS_STYLE));
+    });
+
+});
+
+// `layout.regions` is what lets a mouse click be resolved to a specific
+// focusable (not just "the block it landed in") — see findHitRegions in
+// layout.js. Columns are asserted against the plain (ANSI-stripped) line
+// text, in the same "content space" clip()/scrollX already use.
+describe("buildLayout - hit regions", () => {
+
+    function stripped(layout, lineIndex) {
+        return layout.lines[lineIndex].text.replace(/\x1b\[[0-9;]*m/g, "");
+    }
+
+    test("locates a single link's column span within its line", () => {
+        const linkNode = { type: "link", url: "/", external: false, children: [text("here")] };
+        const ast = doc([{ type: "paragraph", children: [text("Click "), linkNode] }]);
+        const layout = buildLayout(ast, 80);
+
+        assert.equal(stripped(layout, 0), "Click here");
+        assert.deepEqual(layout.regions, [{ focusableIndex: 0, lineIndex: 0, startCol: 6, endCol: 10, part: 0 }]);
+    });
+
+    test("distinguishes two same-labelled links in one paragraph via a forward-only search cursor", () => {
+        const first = { type: "link", url: "/a", external: false, children: [text("here")] };
+        const second = { type: "link", url: "/b", external: false, children: [text("here")] };
+        const ast = doc([{ type: "paragraph", children: [text("Click "), first, text(" or click "), second] }]);
+        const layout = buildLayout(ast, 80);
+
+        assert.equal(layout.regions.length, 2);
+        const [r1, r2] = layout.regions;
+        assert.equal(r1.startCol, 6);
+        assert.ok(r2.startCol > r1.endCol);
+    });
+
+    test("locates an action button's bracketed label", () => {
+        const ast = doc([{ type: "paragraph", children: [text("Go: "), { type: "action", id: "go", label: "press me" }] }]);
+        const layout = buildLayout(ast, 80);
+
+        const text0 = stripped(layout, 0);
+        const region = layout.regions[0];
+        assert.equal(text0.slice(region.startCol, region.endCol), "[press me]");
+    });
+
+    test("locates an input's bracketed, padded value", () => {
+        const ast = doc([{ type: "paragraph", children: [text("Name: "), { type: "input", name: "n" }] }]);
+        const layout = buildLayout(ast, 80, { n: "ab" });
+
+        const text0 = stripped(layout, 0);
+        const region = layout.regions[0];
+        assert.equal(text0.slice(region.startCol, region.endCol), "[ab  ]"); // padded to the 4-char minimum
+        assert.equal(region.part, 0);
+    });
+
+    test("gives a textarea one region per raw line of its value, in line order", () => {
+        const ast = doc([{ type: "paragraph", children: [{ type: "textarea", name: "body" }] }]);
+        const layout = buildLayout(ast, 80, { body: "one\ntwo\nthree" });
+
+        assert.equal(layout.regions.length, 3);
+        assert.deepEqual(layout.regions.map(r => r.part), [0, 1, 2]);
+        assert.deepEqual(layout.regions.map(r => r.lineIndex), [0, 1, 2]);
+        layout.regions.forEach((region, i) => {
+            const value = ["one", "two", "three"][i];
+            const width = Math.max(4, value.length + 1); // MIN_FIELD_WIDTH is 4
+            assert.equal(stripped(layout, region.lineIndex).slice(region.startCol, region.endCol), "[" + value.padEnd(width, " ") + "]");
+        });
+    });
+
+    test("locates a link nested inside a table cell", () => {
+        const linkNode = { type: "link", url: "/x", external: false, children: [text("open")] };
+        const ast = doc([{
+            type: "table",
+            align: [null],
+            header: [{ children: [text("Doc")] }],
+            rows: [[{ children: [linkNode] }]]
+        }]);
+        const layout = buildLayout(ast, 80);
+
+        assert.equal(layout.regions.length, 1);
+        const region = layout.regions[0];
+        assert.equal(stripped(layout, region.lineIndex).slice(region.startCol, region.endCol), "open");
+    });
+
+    test("accounts for a quote's embedded marker when locating a nested link", () => {
+        const linkNode = { type: "link", url: "/", external: false, children: [text("home")] };
+        const ast = doc([{ type: "quote", children: [{ type: "paragraph", children: [linkNode] }] }]);
+        const layout = buildLayout(ast, 80);
+
+        assert.equal(stripped(layout, 0), "> home");
+        assert.deepEqual(layout.regions, [{ focusableIndex: 0, lineIndex: 0, startCol: 2, endCol: 6, part: 0 }]);
+    });
+
+    test("does not generate a region for a scroll-type focusable (it has no inline span)", () => {
+        const layout = buildLayout(doc([{ type: "codeBlock", text: "x".repeat(100) }]), 20);
+        assert.deepEqual(layout.focusables, [{ type: "scroll", blockIndex: 0 }]);
+        assert.deepEqual(layout.regions, []);
     });
 
 });

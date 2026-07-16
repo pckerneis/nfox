@@ -10,28 +10,56 @@ const { RESET, BOLD, ITALIC, UNDERLINE, STRIKETHROUGH, REVERSE } = styles;
 // rather than a stray pair of brackets. There's always at least one blank
 // column after the current value too (regardless of focus), reserving room
 // for the caret so focusing a full field doesn't resize it.
-const MIN_FIELD_WIDTH = 4;
+export const MIN_FIELD_WIDTH = 4;
 
 // `caretPos` (0..text.length, or undefined if the caret isn't on this line at
 // all) is column-space, already resolved by the caller — the CLI runtime
-// tracks where within the bound value the caret sits (Left/Right arrows move
-// it) and, for a textarea, which line that flat position falls on. Only the
-// brackets get the focused-field look (`fieldFocusStyle`); the field's own
-// content keeps its normal `fieldStyle` throughout, except at the caret's
-// column, which swaps to `fieldFocusStyle` while `caretVisible` is true, and
-// blends back into the plain field style when it's false — the blinking is
-// driven by the CLI runtime re-rendering on a timer, not by relying on a
-// terminal's own (unreliable/often-disabled) blink attribute.
-function renderFieldChars(text, focused, caretVisible, caretPos, fieldStyle, fieldFocusStyle) {
+// tracks where within the bound value the caret sits (Left/Right arrows, or a
+// mouse click, move it) and, for a textarea, which line that flat position
+// falls on. Only the brackets get the focused-field look (`fieldFocusStyle`);
+// the field's own content keeps its normal `fieldStyle` throughout, except at
+// the caret's column, which swaps to `fieldFocusStyle` while `caretVisible` is
+// true, and blends back into the plain field style when it's false — the
+// blinking is driven by the CLI runtime re-rendering on a timer, not by
+// relying on a terminal's own (unreliable/often-disabled) blink attribute.
+//
+// `selection` (`{ start, end }`, column-space like `caretPos`, or undefined)
+// is a mouse drag-select's range — when it's non-empty it's drawn instead of
+// the caret entirely (a highlighted range already shows the user where they
+// are; a second, separately-blinking single-column highlight inside it would
+// only be noise), independent of `caretVisible`'s blink phase.
+function renderFieldChars(text, focused, caretVisible, caretPos, selection, fieldStyle, fieldFocusStyle, fieldSelectionStyle) {
     const width = Math.max(MIN_FIELD_WIDTH, text.length + 1);
     const padded = text.padEnd(width, " ");
 
-    if (!focused || caretPos === undefined || !caretVisible)
+    if (!focused) return fieldStyle + padded;
+
+    if (selection && selection.start < selection.end) {
+        return fieldStyle + padded.slice(0, selection.start)
+            + RESET + fieldSelectionStyle + padded.slice(selection.start, selection.end)
+            + RESET + fieldStyle + padded.slice(selection.end);
+    }
+
+    if (caretPos === undefined || !caretVisible)
         return fieldStyle + padded;
 
     return fieldStyle + padded.slice(0, caretPos)
         + RESET + fieldFocusStyle + padded[caretPos]
         + RESET + fieldStyle + padded.slice(caretPos + 1);
+}
+
+// Intersects a flat (whole-value) selection range with one rendered line's
+// own flat window [lineStart, lineStart + lineLength), returning it
+// translated into that line's local column space, or null if the two don't
+// overlap at all (the selection lies entirely on other lines). Shared by the
+// input case (a single line, lineStart always 0) and the textarea case (one
+// call per raw line).
+function selectionForLine(selection, lineStart, lineLength) {
+    if (!selection) return null;
+
+    const start = Math.max(0, Math.min(lineLength, selection.start - lineStart));
+    const end = Math.max(0, Math.min(lineLength, selection.end - lineStart));
+    return start < end ? { start, end } : null;
 }
 
 // Renders a run of inline nodes to a single ANSI string, evaluating
@@ -85,9 +113,11 @@ function renderInlineNodeAnsi(node, state, focus = {}, palette, theme, blockInde
             const focused = focus.input === node.name;
             const raw = String(state[node.name] ?? "");
             const caretPos = focused ? Math.max(0, Math.min(focus.caretPos ?? raw.length, raw.length)) : undefined;
+            const selection = focused ? selectionForLine(focus.selection, 0, raw.length) : null;
             const fieldStyle = styleToAnsi(resolveThemeStyle(theme, "field"), palette);
             const fieldFocusStyle = styleToAnsi(resolveThemeStyle(theme, "field-focus"), palette);
-            const content = renderFieldChars(raw, focused, focus.caretVisible, caretPos, fieldStyle, fieldFocusStyle);
+            const fieldSelectionStyle = styleToAnsi(resolveThemeStyle(theme, "field-selection"), palette);
+            const content = renderFieldChars(raw, focused, focus.caretVisible, caretPos, selection, fieldStyle, fieldFocusStyle, fieldSelectionStyle);
             const bracketStyle = focused ? fieldFocusStyle : fieldStyle;
             return bracketStyle + "[" + RESET + content + RESET + bracketStyle + "]" + RESET;
         }
@@ -98,6 +128,7 @@ function renderInlineNodeAnsi(node, state, focus = {}, palette, theme, blockInde
             const flatCaret = Math.max(0, Math.min(focus.caretPos ?? raw.length, raw.length));
             const fieldStyle = styleToAnsi(resolveThemeStyle(theme, "field"), palette);
             const fieldFocusStyle = styleToAnsi(resolveThemeStyle(theme, "field-focus"), palette);
+            const fieldSelectionStyle = styleToAnsi(resolveThemeStyle(theme, "field-selection"), palette);
             const bracketStyle = focused ? fieldFocusStyle : fieldStyle;
 
             let lineStart = 0;
@@ -106,8 +137,9 @@ function renderInlineNodeAnsi(node, state, focus = {}, palette, theme, blockInde
                     const caretPos = focused && flatCaret >= lineStart && flatCaret <= lineStart + line.length
                         ? flatCaret - lineStart
                         : undefined;
+                    const selection = focused ? selectionForLine(focus.selection, lineStart, line.length) : null;
                     lineStart += line.length + 1; // +1 skips the '\n' separator (harmless past the last line)
-                    const content = renderFieldChars(line, focused, focus.caretVisible, caretPos, fieldStyle, fieldFocusStyle);
+                    const content = renderFieldChars(line, focused, focus.caretVisible, caretPos, selection, fieldStyle, fieldFocusStyle, fieldSelectionStyle);
                     return bracketStyle + "[" + RESET + content + RESET + bracketStyle + "]" + RESET;
                 })
                 .join("\n");

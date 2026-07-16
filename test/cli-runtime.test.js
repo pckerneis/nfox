@@ -29,6 +29,7 @@ function writeDoc(name, text) {
 
 function createFakeScreen({ columns = 40, rows = 20 } = {}) {
     const keyListeners = [];
+    const mouseListeners = [];
     const resizeListeners = [];
     let size = { columns, rows };
     let lastDrawLines = null;
@@ -40,6 +41,7 @@ function createFakeScreen({ columns = 40, rows = 20 } = {}) {
         close: () => {},
         draw: lines => { lastDrawLines = lines; },
         onKey: fn => { keyListeners.push(fn); },
+        onMouse: fn => { mouseListeners.push(fn); },
         onResize: fn => { resizeListeners.push(fn); }
     };
 
@@ -47,6 +49,9 @@ function createFakeScreen({ columns = 40, rows = 20 } = {}) {
         screen,
         pressKey: key => keyListeners.forEach(fn => fn(key)),
         pressText: text => { for (const ch of text) keyListeners.forEach(fn => fn(ch)); },
+        // `x`/`y` are 0-based, same space as decodeMouse's decoded events
+        // (already converted from the terminal's own 1-based SGR coordinates).
+        pressMouse: (action, x, y, button = "left") => mouseListeners.forEach(fn => fn({ x, y, button, action })),
         resize: next => { size = { ...size, ...next }; resizeListeners.forEach(fn => fn()); },
         visibleText: () => lastDrawLines.map(line => line.replace(/\x1b\[[0-9;]*m/g, "")).join("\n"),
         rawText: () => lastDrawLines.join("\n")
@@ -1198,6 +1203,180 @@ describe("runCli - the clock", () => {
         runCli(filePath, { screen: fake.screen });
 
         assert.match(fake.visibleText(), /^hello\s*$/m);
+    });
+
+});
+
+describe("runCli - mouse interaction", () => {
+
+    test("clicking a link focuses and follows it", () => {
+        writeDoc("mouse-target.nfox", "target page");
+        const filePath = writeDoc("mouse-link.nfox", "[go](mouse-target.nfox)");
+
+        const fake = createFakeScreen();
+        runCli(filePath, { screen: fake.screen });
+
+        fake.pressMouse("down", 0, 0);
+        fake.pressMouse("up", 0, 0);
+        assert.match(fake.visibleText(), /target page/);
+    });
+
+    test("a press that drags away and releases elsewhere cancels the click instead of following the link", () => {
+        writeDoc("mouse-target2.nfox", "target page");
+        const filePath = writeDoc("mouse-link-cancel.nfox", "[go](mouse-target2.nfox)");
+
+        const fake = createFakeScreen();
+        runCli(filePath, { screen: fake.screen });
+
+        fake.pressMouse("down", 0, 0);
+        fake.pressMouse("up", 30, 10); // released far away, off the link entirely
+        assert.match(fake.visibleText(), /go/); // stayed on the same document
+    });
+
+    test("clicking an action button activates it", () => {
+        const filePath = writeDoc("mouse-action.nfox", [
+            "---",
+            "presses: 0",
+            "---",
+            "[action:demo|press me] Presses: {presses}",
+            "",
+            "@on action:demo",
+            "presses += 1",
+            "@end"
+        ].join("\n"));
+
+        const fake = createFakeScreen();
+        runCli(filePath, { screen: fake.screen });
+        assert.match(fake.visibleText(), /Presses: 0/);
+
+        fake.pressMouse("down", 1, 0); // inside "[press me]"
+        fake.pressMouse("up", 1, 0);
+        assert.match(fake.visibleText(), /Presses: 1/);
+    });
+
+    test("clicking an input places the caret at the clicked column", () => {
+        const filePath = writeDoc("mouse-input.nfox", [
+            "---",
+            "name: \"ab\"",
+            "---",
+            "Name: [input:name] live: {name}"
+        ].join("\n"));
+
+        const fake = createFakeScreen();
+        runCli(filePath, { screen: fake.screen });
+        assert.match(fake.visibleText(), /Name: \[ab  \]/);
+
+        // "Name: [ab  ]" -> value starts at col 7 ('a'=7, 'b'=8); clicking at
+        // col 8 lands the caret between "a" and "b".
+        fake.pressMouse("down", 8, 0);
+        fake.pressMouse("up", 8, 0);
+        fake.pressText("X");
+        assert.match(fake.visibleText(), /Name: \[aXb \] live: aXb/);
+    });
+
+    test("clicking on non-interactive text clears focus", () => {
+        const filePath = writeDoc("mouse-blank.nfox", [
+            "---",
+            "presses: 0",
+            "---",
+            "[action:demo|press me] Presses: {presses}",
+            "",
+            "@on action:demo",
+            "presses += 1",
+            "@end"
+        ].join("\n"));
+
+        const fake = createFakeScreen();
+        runCli(filePath, { screen: fake.screen });
+
+        fake.pressMouse("down", 15, 0); // inside the plain " Presses: 0" text
+        fake.pressMouse("up", 15, 0);
+        fake.pressKey("enter"); // nothing focused, so this must be a no-op
+        assert.match(fake.visibleText(), /Presses: 0/);
+    });
+
+    test("drag-selecting text in an input highlights it and copies it to the clipboard on release", () => {
+        const filePath = writeDoc("mouse-select.nfox", [
+            "---",
+            "name: \"abcd\"",
+            "---",
+            "Name: [input:name]"
+        ].join("\n"));
+
+        const copied = [];
+        const fake = createFakeScreen();
+        runCli(filePath, { screen: fake.screen, writeClipboard: text => copied.push(text) });
+
+        // "Name: [abcd ]" -> value starts at col 7; dragging from col 7 to
+        // col 9 selects "ab".
+        fake.pressMouse("down", 7, 0);
+        fake.pressMouse("drag", 9, 0);
+        assert.match(fake.rawText(), /\x1b\[38;5;15m\x1b\[48;5;4m/); // field-selection colour while dragging
+
+        fake.pressMouse("up", 9, 0);
+        assert.deepEqual(copied, ["ab"]);
+    });
+
+    test("a plain click without dragging leaves no selection and copies nothing", () => {
+        const filePath = writeDoc("mouse-click-only.nfox", [
+            "---",
+            "name: \"abcd\"",
+            "---",
+            "Name: [input:name]"
+        ].join("\n"));
+
+        const copied = [];
+        const fake = createFakeScreen();
+        runCli(filePath, { screen: fake.screen, writeClipboard: text => copied.push(text) });
+
+        fake.pressMouse("down", 7, 0);
+        fake.pressMouse("up", 7, 0);
+        assert.doesNotMatch(fake.rawText(), /\x1b\[38;5;15m\x1b\[48;5;4m/);
+        assert.deepEqual(copied, []);
+    });
+
+    test("dragging the vertical scrollbar thumb scrolls the document", () => {
+        const filler = Array.from({ length: 100 }, (_, i) => `line ${i}`).join("\n\n");
+        const filePath = writeDoc("mouse-vscroll.nfox", filler);
+
+        const fake = createFakeScreen({ rows: 10 });
+        runCli(filePath, { screen: fake.screen });
+        assert.match(fake.visibleText(), /line 0\b/);
+
+        fake.pressMouse("down", 39, 0); // top of the vertical scrollbar thumb (col 39 = the gutter column)
+        fake.pressMouse("drag", 39, 8);
+        fake.pressMouse("up", 39, 8);
+
+        assert.doesNotMatch(fake.visibleText(), /line 0\b/);
+    });
+
+    test("dragging a code block's horizontal scrollbar scrolls its content", () => {
+        const filePath = writeDoc("mouse-hscroll.nfox", "```\nstart" + ".".repeat(40) + "end\n```");
+
+        const fake = createFakeScreen({ columns: 20, rows: 20 });
+        runCli(filePath, { screen: fake.screen });
+        assert.match(fake.visibleText(), /start/);
+        assert.doesNotMatch(fake.visibleText(), /end/);
+
+        // fence, content, fence, then the horizontal-scrollbar row -> row 3
+        fake.pressMouse("down", 0, 3);
+        fake.pressMouse("drag", 19, 3); // drag far enough right to hit the max scroll offset
+        fake.pressMouse("up", 19, 3);
+
+        assert.doesNotMatch(fake.visibleText(), /start/);
+        assert.match(fake.visibleText(), /end/);
+    });
+
+    test("the mouse wheel scrolls the document vertically", () => {
+        const filler = Array.from({ length: 50 }, (_, i) => `line ${i}`).join("\n\n");
+        const filePath = writeDoc("mouse-wheel.nfox", filler);
+
+        const fake = createFakeScreen({ rows: 5 });
+        runCli(filePath, { screen: fake.screen });
+        assert.match(fake.visibleText(), /line 0\b/);
+
+        fake.pressMouse("wheel", 0, 0, "wheel-down");
+        assert.doesNotMatch(fake.visibleText(), /line 0\b/);
     });
 
 });

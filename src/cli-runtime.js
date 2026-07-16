@@ -6,16 +6,22 @@ import { styles, visibleLength, clip } from "./ansi.js";
 import { renderAsAnsi } from "./terminal/render.js";
 import { buildLayout } from "./terminal/layout.js";
 import { decodeClassicNfo, buildNfoLayout } from "./terminal/nfo.js";
-import { createScreen, openExternalLink } from "./terminal/screen.js";
+import { createScreen, openExternalLink, copyToClipboard } from "./terminal/screen.js";
+import { hitTest } from "./terminal/hit-test.js";
 import { executeStatements } from "./expr.js";
 import {
     clampScroll,
     computeScrollbar,
     renderVerticalScrollbar,
-    renderHorizontalScrollbar
+    renderHorizontalScrollbar,
+    offsetForDrag
 } from "./terminal/viewport.js";
 
 const HORIZONTAL_SCROLL_STEP = 4;
+// Wheel scroll moves by a few lines per notch rather than one, so a physical
+// scroll wheel (which reports one event per detent, not per pixel/line)
+// feels like it's actually moving the viewport.
+const WHEEL_SCROLL_STEP = 3;
 export const TICK_INTERVAL_MS = 30;
 export const TOAST_DURATION_MS = 3000;
 // A focused input/textarea's caret blinks on a timer rather than relying on
@@ -249,7 +255,7 @@ function writeStore(storePath, store) {
 // scroll/focus/app state, the tick/key/resize event loop, and drawing a
 // frame. `screen` is injectable so this can be driven by a fake in tests
 // without a real TTY.
-export function runCli(filePath, { screen = createScreen(), openExternal = openExternalLink, reportFatalError = defaultReportFatalError } = {}) {
+export function runCli(filePath, { screen = createScreen(), openExternal = openExternalLink, writeClipboard = copyToClipboard, reportFatalError = defaultReportFatalError } = {}) {
     // `filePath` may name either a document directly, or a folder whose
     // "index.nfox" is opened instead — either way, its directory becomes the
     // root that anchors every root-relative ("/…") link for the rest of the
@@ -385,6 +391,18 @@ export function runCli(filePath, { screen = createScreen(), openExternal = openE
     // Reset to null whenever focus moves, so refocusing a field always lands
     // the caret at its end rather than wherever it was last time.
     let cursorPos = null;
+    // The other end of a mouse drag-selection in the focused input/textarea
+    // (a flat offset, same space as `cursorPos`) — `cursorPos` itself is the
+    // live/moving end. `null` means no selection at all, which is also what
+    // an equal anchor/cursorPos collapses to (see resolvedSelection): a
+    // plain click (no drag) sets both to the same offset, so it reads as "no
+    // selection", exactly like clicking without dragging should.
+    let selectionAnchor = null;
+    // The mouse gesture in progress between a "down" and its matching "up"
+    // (mode names only, see handleMouseDown/handleMouseDrag/handleMouseUp):
+    // null | { kind: "vscroll"|"hscroll", startOffset, startCoord[, blockIndex] }
+    // | { kind: "field", focusableIndex } | { kind: "activatable", focusableIndex }.
+    let mouseDrag = null;
 
     function bumpState() {
         stateVersion++;
@@ -392,6 +410,18 @@ export function runCli(filePath, { screen = createScreen(), openExternal = openE
 
     function focusedFieldLength(name) {
         return String(state[name] ?? "").length;
+    }
+
+    // The focused field's current selection range, sorted and in the same
+    // flat-offset space as cursorPos/selectionAnchor — undefined when there
+    // isn't one (no anchor tracked, or anchor and caret have collapsed onto
+    // the same offset, e.g. a plain click).
+    function resolvedSelection(name) {
+        if (selectionAnchor === null) return undefined;
+        const caret = resolvedCaretPos(name);
+        const start = Math.min(selectionAnchor, caret);
+        const end = Math.max(selectionAnchor, caret);
+        return start < end ? { start, end } : undefined;
     }
 
     function resolvedCaretPos(name) {
@@ -403,13 +433,21 @@ export function runCli(filePath, { screen = createScreen(), openExternal = openE
     // scrolling a focused code block — returns false (leaving the key
     // unhandled here) when nothing focused actually owns a caret, so the
     // caller can fall back to its other meaning (horizontal code-block
-    // scroll).
+    // scroll). With an active selection, Left/Right collapses it to the
+    // appropriate edge instead of moving relative to the caret — the usual
+    // arrow-key behaviour once a selection exists.
     function moveCaret(delta) {
         const entry = focusedEntry();
         if (entry?.type !== "input" && entry?.type !== "textarea") return false;
 
-        const len = focusedFieldLength(entry.name);
-        cursorPos = Math.max(0, Math.min(len, resolvedCaretPos(entry.name) + delta));
+        const selection = resolvedSelection(entry.name);
+        if (selection) {
+            cursorPos = delta < 0 ? selection.start : selection.end;
+        } else {
+            const len = focusedFieldLength(entry.name);
+            cursorPos = Math.max(0, Math.min(len, resolvedCaretPos(entry.name) + delta));
+        }
+        selectionAnchor = null;
         resetCaretBlink();
         return true;
     }
@@ -486,6 +524,8 @@ export function runCli(filePath, { screen = createScreen(), openExternal = openE
         stateVersion = 0;
         focusPos = 0;
         cursorPos = null;
+        selectionAnchor = null;
+        mouseDrag = null;
         Object.keys(scrollX).forEach(key => delete scrollX[key]);
 
         startTicking();
@@ -526,8 +566,8 @@ export function runCli(filePath, { screen = createScreen(), openExternal = openE
 
     function focusFor(focusables) {
         const entry = entryAt(focusables);
-        if (entry?.type === "input") return { input: entry.name, caretVisible, caretPos: resolvedCaretPos(entry.name) };
-        if (entry?.type === "textarea") return { textarea: entry.name, caretVisible, caretPos: resolvedCaretPos(entry.name) };
+        if (entry?.type === "input") return { input: entry.name, caretVisible, caretPos: resolvedCaretPos(entry.name), selection: resolvedSelection(entry.name) };
+        if (entry?.type === "textarea") return { textarea: entry.name, caretVisible, caretPos: resolvedCaretPos(entry.name), selection: resolvedSelection(entry.name) };
         if (entry?.type === "action") return { action: entry.id };
         if (entry?.type === "link") return { link: { blockIndex: entry.blockIndex, node: entry.node } };
         return {};
@@ -579,6 +619,7 @@ export function runCli(filePath, { screen = createScreen(), openExternal = openE
             ? resetJumpTarget(entries, direction, rows)
             : (focusPos + direction + entries.length) % entries.length;
         cursorPos = null;
+        selectionAnchor = null;
         scrollToFocused();
     }
 
@@ -734,11 +775,25 @@ export function runCli(filePath, { screen = createScreen(), openExternal = openE
         const entry = focusedEntry();
 
         if (entry?.type === "input" || entry?.type === "textarea") {
-            const value = String(state[entry.name] ?? "");
-            const pos = resolvedCaretPos(entry.name);
+            // An active selection is consumed by the very next edit, same as
+            // any standard text field: backspace just removes it, typing (or
+            // Enter, in a textarea) replaces it — so both start from the
+            // value/caret position *after* that removal rather than the raw
+            // resolvedCaretPos, which still points at wherever the caret
+            // happens to sit within (or at either edge of) the selection.
+            const selection = resolvedSelection(entry.name);
+            selectionAnchor = null;
+            const rawValue = String(state[entry.name] ?? "");
+            const value = selection ? rawValue.slice(0, selection.start) + rawValue.slice(selection.end) : rawValue;
+            const pos = selection ? selection.start : resolvedCaretPos(entry.name);
 
             if (key === "backspace") {
-                if (pos > 0) {
+                if (selection) {
+                    state[entry.name] = value;
+                    cursorPos = pos;
+                    resetCaretBlink();
+                    bumpState();
+                } else if (pos > 0) {
                     state[entry.name] = value.slice(0, pos - 1) + value.slice(pos);
                     cursorPos = pos - 1;
                     resetCaretBlink();
@@ -782,6 +837,140 @@ export function runCli(filePath, { screen = createScreen(), openExternal = openE
         return false;
     }
 
+    // Mousedown resolves the click via hitTest (see hit-test.js) and either
+    // starts a drag gesture (scrollbar thumb, field selection) that
+    // subsequent "drag" events continue, fires a one-shot page-jump (track
+    // click outside the thumb), or just moves focus/caret in place. Clicking
+    // anywhere hitTest can't resolve to something interactive clears focus,
+    // same as Escape backing out of a widget — there's nothing to leave
+    // highlighted once the user has clicked elsewhere.
+    function handleMouseDown(event, rows, width) {
+        const hit = hitTest(layout, { scrollY, scrollX, rows, width, row: event.y, col: event.x }, state);
+        mouseDrag = null;
+
+        if (!hit) {
+            focusPos = null;
+            cursorPos = null;
+            selectionAnchor = null;
+            return;
+        }
+
+        if (hit.kind === "vscrollbar") {
+            if (hit.part === "thumb") mouseDrag = { kind: "vscroll", startOffset: scrollY, startCoord: event.y };
+            else scrollY += hit.part === "before" ? -rows : rows;
+            return;
+        }
+
+        if (hit.kind === "hscrollbar") {
+            const block = layout.blocks[hit.blockIndex];
+            const current = scrollX[hit.blockIndex] || 0;
+            if (hit.part === "thumb") {
+                mouseDrag = { kind: "hscroll", blockIndex: hit.blockIndex, startOffset: current, startCoord: event.x };
+            } else {
+                scrollX[hit.blockIndex] = clampScroll({
+                    contentSize: block.contentWidth,
+                    viewportSize: block.viewportWidth,
+                    offset: current + (hit.part === "before" ? -block.viewportWidth : block.viewportWidth)
+                });
+            }
+            return;
+        }
+
+        if (hit.kind === "scroll") {
+            focusPos = hit.focusableIndex;
+            cursorPos = null;
+            selectionAnchor = null;
+            return;
+        }
+
+        // hit.kind === "focusable"
+        focusPos = hit.focusableIndex;
+        const entry = layout.focusables[hit.focusableIndex];
+
+        if (entry.type === "input" || entry.type === "textarea") {
+            // Anchor and caret start equal (no selection yet, see
+            // selectionAnchor's own comment) — a plain click with no drag
+            // leaves them that way; dragging is what pulls them apart.
+            cursorPos = hit.caretOffset;
+            selectionAnchor = hit.caretOffset;
+            mouseDrag = { kind: "field", focusableIndex: hit.focusableIndex };
+            resetCaretBlink();
+        } else {
+            cursorPos = null;
+            selectionAnchor = null;
+            mouseDrag = { kind: "activatable", focusableIndex: hit.focusableIndex };
+        }
+    }
+
+    // Continues whatever gesture handleMouseDown started, called once per
+    // "drag" (motion-while-a-button-is-held) event.
+    function handleMouseDrag(event, rows, width) {
+        if (!mouseDrag) return;
+
+        if (mouseDrag.kind === "vscroll") {
+            scrollY = Math.round(offsetForDrag({
+                contentSize: layout.height, viewportSize: rows,
+                startOffset: mouseDrag.startOffset, deltaCells: event.y - mouseDrag.startCoord
+            }));
+            return;
+        }
+
+        if (mouseDrag.kind === "hscroll") {
+            const block = layout.blocks[mouseDrag.blockIndex];
+            scrollX[mouseDrag.blockIndex] = Math.round(offsetForDrag({
+                contentSize: block.contentWidth, viewportSize: block.viewportWidth,
+                startOffset: mouseDrag.startOffset, deltaCells: event.x - mouseDrag.startCoord
+            }));
+            return;
+        }
+
+        if (mouseDrag.kind === "field") {
+            // Re-resolving via hitTest (rather than tracking a raw column
+            // delta) keeps the drag correct across a textarea's line
+            // boundaries; if the pointer strays off the field entirely
+            // (into another widget, a scrollbar, blank space), cursorPos
+            // just stays wherever it last validly landed instead of
+            // jumping to whatever else is under the pointer.
+            const hit = hitTest(layout, { scrollY, scrollX, rows, width, row: event.y, col: event.x }, state);
+            if (hit?.kind === "focusable" && hit.focusableIndex === mouseDrag.focusableIndex && hit.caretOffset !== undefined)
+                cursorPos = hit.caretOffset;
+        }
+    }
+
+    // Ends whatever gesture handleMouseDown started. A scrollbar drag simply
+    // stops (its offset is already committed to scrollY/scrollX). A field
+    // drag, if it actually produced a non-empty selection, copies the
+    // selected text out to the system clipboard — mouse mode (see MOUSE_ON
+    // in screen.js) takes over the terminal's own click-drag-to-copy, so
+    // this is what replaces it. An "activatable" (link/action) only fires
+    // its effect here, and only if the release landed back on the exact
+    // same focusable the press did — a press that drags away and releases
+    // elsewhere is a cancelled click, not an activation, same convention
+    // most UIs use.
+    function handleMouseUp(event, rows, width) {
+        if (mouseDrag?.kind === "field") {
+            const entry = layout.focusables[mouseDrag.focusableIndex];
+            const selection = resolvedSelection(entry.name);
+            if (selection) {
+                const value = String(state[entry.name] ?? "");
+                writeClipboard(value.slice(selection.start, selection.end));
+            }
+        } else if (mouseDrag?.kind === "activatable") {
+            const hit = hitTest(layout, { scrollY, scrollX, rows, width, row: event.y, col: event.x }, state);
+            if (hit?.kind === "focusable" && hit.focusableIndex === mouseDrag.focusableIndex) {
+                const entry = layout.focusables[hit.focusableIndex];
+                if (entry.type === "action") {
+                    executeStatements(handlers.actions.get(entry.id) ?? [], state, effects);
+                    bumpState();
+                } else if (entry.type === "link") {
+                    followLink(entry);
+                }
+            }
+        }
+
+        mouseDrag = null;
+    }
+
     function shutdown() {
         if (tickTimer) clearInterval(tickTimer);
         if (toastTimer) clearTimeout(toastTimer);
@@ -811,6 +1000,18 @@ export function runCli(filePath, { screen = createScreen(), openExternal = openE
             default:
                 if (!handleWidgetKey(key)) return;
         }
+        render();
+    });
+
+    screen.onMouse(event => {
+        const width = ensureLayout();
+        const { rows } = screen.size();
+
+        if (event.action === "wheel") scrollY += event.button === "wheel-up" ? -WHEEL_SCROLL_STEP : WHEEL_SCROLL_STEP;
+        else if (event.action === "down") handleMouseDown(event, rows, width);
+        else if (event.action === "drag") handleMouseDrag(event, rows, width);
+        else if (event.action === "up") handleMouseUp(event, rows, width);
+
         render();
     });
 

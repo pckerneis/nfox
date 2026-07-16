@@ -25,6 +25,36 @@ export function computeScrollbar({ contentSize, viewportSize, offset }) {
     return { thumbStart, thumbSize, trackSize: viewportSize, offset: clampedOffset };
 }
 
+// Classifies a track-relative coordinate (0-based cell along the track,
+// e.g. a clicked row for the vertical bar or column for a horizontal one)
+// against a computed scrollbar's thumb — the three-way split a mousedown
+// handler needs to decide "start dragging the thumb" vs "page toward the
+// click". Returns null when there's nothing to hit (no scrollbar, or the
+// coordinate falls outside the track entirely).
+export function hitScrollbar(bar, coord) {
+    if (!bar || coord < 0 || coord >= bar.trackSize) return null;
+    if (coord < bar.thumbStart) return "before";
+    if (coord >= bar.thumbStart + bar.thumbSize) return "after";
+    return "thumb";
+}
+
+// Inverse of computeScrollbar's thumbStart math: given how many track cells
+// the mouse has moved since a thumb-drag began (deltaCells, track space,
+// same sign as the drag direction) and the offset the drag started from,
+// returns the new (clamped) content offset. Mouse movement maps 1:1 to
+// thumb movement, so a `travel`-cell drag covers `maxOffset` content units —
+// the same ratio computeScrollbar uses to place the thumb in the first place,
+// just solved for offset instead of thumbStart.
+export function offsetForDrag({ contentSize, viewportSize, startOffset, deltaCells }) {
+    const maxOffset = Math.max(0, contentSize - viewportSize);
+    const thumbSize = Math.max(1, Math.round((viewportSize / contentSize) * viewportSize));
+    const travel = viewportSize - thumbSize;
+
+    if (travel <= 0) return 0;
+
+    return clampScroll({ contentSize, viewportSize, offset: startOffset + (deltaCells * maxOffset) / travel });
+}
+
 export function renderScrollbarTrack(scrollbar, { thumbChar, trackChar }) {
     const chars = new Array(scrollbar.trackSize).fill(trackChar);
 

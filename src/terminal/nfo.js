@@ -46,6 +46,7 @@ export function buildNfoLayout(lines, width) {
         lines: lines.map(text => ({ text })),
         lineBlocks: lines.map(() => 0),
         focusables: scrollable ? [{ type: "scroll", blockIndex: 0 }] : [],
+        regions: [], // no widgets in a classic .nfo — nothing for a mouse click to resolve to beyond the whole-block "scroll" focusable above
         height: lines.length
     };
 }

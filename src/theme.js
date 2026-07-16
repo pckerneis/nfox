@@ -27,6 +27,7 @@ export const DEFAULT_THEME = {
 
     field: { ...NONE_STYLE, fg: 6, bg: 236 },
     "field-focus": { ...NONE_STYLE, fg: 0, bg: 6 },
+    "field-selection": { ...NONE_STYLE, fg: 15, bg: 4 },
 
     code: { ...NONE_STYLE, fg: 6 },
 

@@ -1,5 +1,5 @@
-import { styles, styleToAnsi, visibleLength, wrapToLines } from "../ansi.js";
-import { renderInlineAnsi, renderTableRows, renderCanvasRows } from "./render.js";
+import { styles, styleToAnsi, visibleLength, wrapToLines, stripAnsi } from "../ansi.js";
+import { renderInlineAnsi, renderTableRows, renderCanvasRows, MIN_FIELD_WIDTH } from "./render.js";
 import { evaluate } from "../expr.js";
 import { collectPalettes } from "../palette.js";
 import { collectThemes, resolveThemeStyle, resolveBaseTextStyle } from "../theme.js";
@@ -49,19 +49,119 @@ const { RESET } = styles;
 // `state` is only needed to resolve a computed link target (`urlExpr`, from
 // a URL that's a single `{expr}` rather than a literal address) into a
 // concrete string at the moment it's collected.
-function collectFocusables(children, focusables, blockIndex, state) {
+// Field content is rendered as literal, deterministic text ("[" + padded
+// value + "]" — see render.js's renderFieldChars), so its on-screen needle
+// can be reconstructed directly from `state` without re-rendering anything.
+// Returns one needle per raw ("\n"-split) line of the value — always one
+// entry for an input, one per line for a textarea.
+function fieldNeedles(name, state) {
+    return String(state[name] ?? "").split("\n").map(line => {
+        const width = Math.max(MIN_FIELD_WIDTH, line.length + 1);
+        return "[" + line.padEnd(width, " ") + "]";
+    });
+}
+
+// Every focusable's on-screen needle(s) — the exact plain (post-ANSI-strip)
+// text findHitRegions searches for to recover its column span. A link's
+// needle is re-derived from its own children rather than reusing the styled
+// line text (palette/theme are omitted since they only ever affect which
+// color codes wrap the text, never the characters themselves, and those
+// codes are stripped right back out by the caller). `state` must be the
+// snapshot active at the point this exact focusable was collected — a link
+// inside a `@for` loop body can reference the loop's item binding (e.g.
+// `{doc.title}`), which only exists in that per-iteration state, not the
+// outer one buildLayout was called with.
+function focusableNeedles(entry, state) {
+    if (entry.type === "link") return [stripAnsi(renderInlineAnsi(entry.node.children, state, {}, undefined, undefined, entry.blockIndex))];
+    if (entry.type === "action") return ["[" + entry.label + "]"];
+    if (entry.type === "input") return fieldNeedles(entry.name, state);
+    if (entry.type === "textarea") return fieldNeedles(entry.name, state);
+    return [];
+}
+
+// Precomputes, for every non-"scroll" focusable, the on-screen [lineIndex,
+// startCol, endCol) span(s) it occupies — the missing piece a mouse click
+// needs to be resolved to a specific link/action/field rather than just "the
+// block it landed in" (blockIndex-granularity, all `focusables` otherwise
+// offers). Deliberately reuses no rendering-internal state: it re-derives
+// each focusable's plain needle text (see focusableNeedles) and locates it
+// with a simple left-to-right substring search across the block's own
+// lines — cheap, and correct for the overwhelming common case, but not
+// foolproof: if a block's plain text happens to repeat a focusable's exact
+// label before its real position, the search can lock onto the wrong
+// occurrence. A per-focusable search cursor (line + column) that only ever
+// advances forward is what keeps *distinct* focusables in the same block
+// (e.g. two links in one paragraph) from ever being confused with each
+// other, since each one's search starts exactly where the previous one's
+// match ended.
+//
+// Columns are in the same "content space" `line.text` already is — i.e.
+// *before* a scrollable block's horizontal scroll offset is applied (see
+// cli-runtime's renderLine, which clips `line.text` by `scrollX` at draw
+// time). For a non-scrollable block that space is exactly the screen
+// column; for a scrollable one, translating a screen click into it (and
+// accounting for `line.prefix`, a quote gutter that isn't part of this
+// space at all) is the mouse hit-test layer's job, not this one's.
+function findHitRegions(blocks, lines, lineBlocks, focusables, focusableStates) {
+    const byBlock = new Map();
+    focusables.forEach((entry, focusableIndex) => {
+        if (entry.type === "scroll") return;
+        if (!byBlock.has(entry.blockIndex)) byBlock.set(entry.blockIndex, []);
+        byBlock.get(entry.blockIndex).push(focusableIndex);
+    });
+
+    const regions = [];
+
+    for (const [blockIndex, focusableIndexes] of byBlock) {
+        const block = blocks[blockIndex];
+        let searchLine = block.firstLine;
+        let searchCol = 0;
+
+        for (const focusableIndex of focusableIndexes) {
+            const entry = focusables[focusableIndex];
+
+            focusableNeedles(entry, focusableStates[focusableIndex]).forEach((needle, part) => {
+                for (let li = searchLine; li <= block.lastLine; li++) {
+                    if (lineBlocks[li] !== blockIndex || lines[li].horizontalScrollbarFor !== undefined) continue;
+
+                    const idx = stripAnsi(lines[li].text).indexOf(needle, li === searchLine ? searchCol : 0);
+                    if (idx === -1) continue;
+
+                    regions.push({ focusableIndex, lineIndex: li, startCol: idx, endCol: idx + needle.length, part });
+                    searchLine = li;
+                    searchCol = idx + needle.length;
+                    return;
+                }
+            });
+        }
+    }
+
+    return regions;
+}
+
+// `focusableStates` is a second flat array, parallel to `focusables` (same
+// index space), recording the state snapshot active at the moment each
+// entry was collected — needed by findHitRegions to re-derive a link's
+// plain label later without losing a `@for` loop's per-item binding (the
+// state passed to *this* call already has it; buildLayout's own top-level
+// `state` argument doesn't).
+function collectFocusables(children, focusables, focusableStates, blockIndex, state) {
     for (const child of children) {
-        if (child.type === "input")
+        if (child.type === "input") {
             focusables.push({ type: "input", name: child.name, blockIndex });
-        else if (child.type === "textarea")
+            focusableStates.push(state);
+        } else if (child.type === "textarea") {
             focusables.push({ type: "textarea", name: child.name, blockIndex });
-        else if (child.type === "action")
+            focusableStates.push(state);
+        } else if (child.type === "action") {
             focusables.push({ type: "action", id: child.id, label: child.label, blockIndex });
-        else if (child.type === "link") {
+            focusableStates.push(state);
+        } else if (child.type === "link") {
             const url = child.urlExpr ? String(evaluate(child.urlExpr, state)) : child.url;
             focusables.push({ type: "link", url, external: child.external, blockIndex, node: child });
+            focusableStates.push(state);
         } else if (child.children)
-            collectFocusables(child.children, focusables, blockIndex, state);
+            collectFocusables(child.children, focusables, focusableStates, blockIndex, state);
     }
 }
 
@@ -99,22 +199,22 @@ function layoutCodeBlock(node, palette, theme) {
 
 // Lists get their own hanging indent (the "- "/"  " prefix), independent of
 // any enclosing quote marker, which is applied uniformly afterwards by emit().
-function layoutList(node, width, state, focus, focusables, blockIndex, palette, theme) {
+function layoutList(node, width, state, focus, focusables, focusableStates, blockIndex, palette, theme) {
     const marker = "- ";
     const bodyWidth = Math.max(1, width - marker.length);
     const prefix = styleToAnsi(resolveBaseTextStyle(theme), palette);
 
     return node.items.flatMap(item => {
-        collectFocusables(item.children, focusables, blockIndex, state);
+        collectFocusables(item.children, focusables, focusableStates, blockIndex, state);
         return wrapToLines(renderInlineAnsi(item.children, state, focus, palette, theme, blockIndex), bodyWidth).map((line, i) => ({
             text: (i === 0 ? marker : " ".repeat(marker.length)) + (prefix ? prefix + line + RESET : line)
         }));
     });
 }
 
-function layoutTable(node, state, focus, focusables, blockIndex, palette, theme) {
-    node.header.forEach(cell => collectFocusables(cell.children, focusables, blockIndex, state));
-    node.rows.forEach(row => row.forEach(cell => collectFocusables(cell.children, focusables, blockIndex, state)));
+function layoutTable(node, state, focus, focusables, focusableStates, blockIndex, palette, theme) {
+    node.header.forEach(cell => collectFocusables(cell.children, focusables, focusableStates, blockIndex, state));
+    node.rows.forEach(row => row.forEach(cell => collectFocusables(cell.children, focusables, focusableStates, blockIndex, state)));
     const lines = renderTableRows(node, state, focus, palette, theme, blockIndex).map(text => ({ text }));
     const contentWidth = Math.max(...lines.map(line => visibleLength(line.text)));
 
@@ -136,6 +236,7 @@ export function buildLayout(ast, width, state = {}, focus = {}) {
     const lines = [];
     const lineBlocks = [];
     const focusables = [];
+    const focusableStates = [];
     const palettes = collectPalettes(ast.children);
     // The palette active at the current point in document order — starts as
     // "default" and reassigned in place whenever a `usePalette` node is
@@ -230,8 +331,10 @@ export function buildLayout(ast, width, state = {}, focus = {}) {
                 scrollbarFocusStyle: styleToAnsi(resolveThemeStyle(activeTheme, "scrollbar-focus"), activePalette)
             });
 
-            if (scrollable)
+            if (scrollable) {
                 focusables.push({ type: "scroll", blockIndex });
+                focusableStates.push(state); // unused (no inline region for a "scroll" entry) but keeps focusableStates index-aligned with focusables
+            }
 
             codeLines.forEach(line => {
                 lines.push({ prefix: coloredMarker, text: line.text });
@@ -246,7 +349,7 @@ export function buildLayout(ast, width, state = {}, focus = {}) {
 
         if (node.type === "table") {
             const blockIndex = blocks.length;
-            const { lines: tableLines, contentWidth } = layoutTable(node, state, focus, focusables, blockIndex, activePalette, activeTheme);
+            const { lines: tableLines, contentWidth } = layoutTable(node, state, focus, focusables, focusableStates, blockIndex, activePalette, activeTheme);
             const scrollable = contentWidth > innerWidth;
             blocks.push({
                 type: "table", contentWidth, scrollable, viewportWidth: innerWidth,
@@ -254,8 +357,10 @@ export function buildLayout(ast, width, state = {}, focus = {}) {
                 scrollbarFocusStyle: styleToAnsi(resolveThemeStyle(activeTheme, "scrollbar-focus"), activePalette)
             });
 
-            if (scrollable)
+            if (scrollable) {
                 focusables.push({ type: "scroll", blockIndex });
+                focusableStates.push(state); // unused (no inline region for a "scroll" entry) but keeps focusableStates index-aligned with focusables
+            }
 
             tableLines.forEach(line => {
                 lines.push({ prefix: coloredMarker, text: line.text });
@@ -271,13 +376,13 @@ export function buildLayout(ast, width, state = {}, focus = {}) {
         const blockIndex = blocks.length;
 
         if (node.type === "heading" || node.type === "paragraph")
-            collectFocusables(node.children, focusables, blockIndex, state);
+            collectFocusables(node.children, focusables, focusableStates, blockIndex, state);
 
         const plainLines =
             node.type === "heading" ? layoutHeading(node, innerWidth, state, focus, activePalette, activeTheme, blockIndex) :
             node.type === "paragraph" ? layoutParagraph(node, innerWidth, state, focus, activePalette, activeTheme, blockIndex) :
             node.type === "hr" ? layoutHr(innerWidth, activePalette, activeTheme) :
-            node.type === "list" ? layoutList(node, innerWidth, state, focus, focusables, blockIndex, activePalette, activeTheme) :
+            node.type === "list" ? layoutList(node, innerWidth, state, focus, focusables, focusableStates, blockIndex, activePalette, activeTheme) :
             node.type === "canvas" ? layoutCanvas(node, state, activePalette) :
             null;
 
@@ -314,5 +419,7 @@ export function buildLayout(ast, width, state = {}, focus = {}) {
         block.lastLine = i;
     });
 
-    return { blocks, lines, lineBlocks, focusables, height: lines.length };
+    const regions = findHitRegions(blocks, lines, lineBlocks, focusables, focusableStates);
+
+    return { blocks, lines, lineBlocks, focusables, regions, height: lines.length };
 }

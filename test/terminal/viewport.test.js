@@ -4,7 +4,9 @@ import {
     clampScroll,
     computeScrollbar,
     renderVerticalScrollbar,
-    renderHorizontalScrollbar
+    renderHorizontalScrollbar,
+    hitScrollbar,
+    offsetForDrag
 } from "../../src/terminal/viewport.js";
 
 describe("clampScroll", () => {
@@ -88,6 +90,60 @@ describe("renderHorizontalScrollbar", () => {
         const line = renderHorizontalScrollbar(bar);
         assert.equal(line.length, 10);
         assert.equal(line.startsWith("━"), true);
+    });
+
+});
+
+describe("hitScrollbar", () => {
+
+    test("returns null when there is no scrollbar", () => {
+        assert.equal(hitScrollbar(null, 0), null);
+    });
+
+    test("returns null for a coordinate outside the track", () => {
+        const bar = computeScrollbar({ contentSize: 100, viewportSize: 20, offset: 0 });
+        assert.equal(hitScrollbar(bar, -1), null);
+        assert.equal(hitScrollbar(bar, bar.trackSize), null);
+    });
+
+    test("classifies a coordinate on the thumb", () => {
+        const bar = computeScrollbar({ contentSize: 100, viewportSize: 20, offset: 40 });
+        assert.equal(hitScrollbar(bar, bar.thumbStart), "thumb");
+        assert.equal(hitScrollbar(bar, bar.thumbStart + bar.thumbSize - 1), "thumb");
+    });
+
+    test("classifies a coordinate before/after the thumb", () => {
+        const bar = computeScrollbar({ contentSize: 100, viewportSize: 20, offset: 40 });
+        if (bar.thumbStart > 0) assert.equal(hitScrollbar(bar, bar.thumbStart - 1), "before");
+        if (bar.thumbStart + bar.thumbSize < bar.trackSize) assert.equal(hitScrollbar(bar, bar.thumbStart + bar.thumbSize), "after");
+    });
+
+});
+
+describe("offsetForDrag", () => {
+
+    test("moves the offset proportionally to the drag distance", () => {
+        const contentSize = 100, viewportSize = 20;
+        const startOffset = 0;
+        const dragged = offsetForDrag({ contentSize, viewportSize, startOffset, deltaCells: 4 });
+        assert.ok(dragged > startOffset);
+
+        // Round-tripping the same drag distance back should land close to
+        // where it started (within rounding of the thumb-size math).
+        const back = offsetForDrag({ contentSize, viewportSize, startOffset: dragged, deltaCells: -4 });
+        assert.ok(Math.abs(back - startOffset) <= 1);
+    });
+
+    test("clamps to the valid offset range", () => {
+        const result = offsetForDrag({ contentSize: 100, viewportSize: 20, startOffset: 0, deltaCells: 1000 });
+        assert.equal(result, 80);
+
+        const negative = offsetForDrag({ contentSize: 100, viewportSize: 20, startOffset: 80, deltaCells: -1000 });
+        assert.equal(negative, 0);
+    });
+
+    test("returns 0 when there is no room for the thumb to travel", () => {
+        assert.equal(offsetForDrag({ contentSize: 10, viewportSize: 20, startOffset: 0, deltaCells: 5 }), 0);
     });
 
 });

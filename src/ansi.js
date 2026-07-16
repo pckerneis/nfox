@@ -83,6 +83,13 @@ export function visibleLength(text) {
     return text.replace(ANSI_PATTERN, "").length;
 }
 
+// The same ANSI-stripping visibleLength does, but returning the stripped
+// text itself rather than its length — used wherever a rendered line needs
+// to be matched/searched by its visible content (e.g. mouse hit-testing).
+export function stripAnsi(text) {
+    return text.replace(ANSI_PATTERN, "");
+}
+
 // Tracks which ANSI codes are still "open" (emitted since the last RESET) as
 // wrapping consumes a word, so a break can be inserted mid-span without
 // losing track of what style was active there. A blanket RESET (rather than
