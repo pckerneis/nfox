@@ -193,6 +193,43 @@ describe("buildLayout - tables", () => {
         ]);
     });
 
+    function wideTable() {
+        return {
+            type: "table",
+            align: [null],
+            header: [{ children: [text("Column")] }],
+            rows: [[{ children: [text("a value much wider than the viewport")] }]]
+        };
+    }
+
+    test("marks a table scrollable and reports its content width when it overflows", () => {
+        const layout = buildLayout(doc([wideTable()]), 20);
+        assert.equal(layout.blocks[0].scrollable, true);
+        assert.ok(layout.blocks[0].contentWidth > 20);
+    });
+
+    test("does not mark a table scrollable when it fits", () => {
+        const ast = doc([{
+            type: "table",
+            align: [null],
+            header: [{ children: [text("Name")] }],
+            rows: [[{ children: [text("rows")] }]]
+        }]);
+        const layout = buildLayout(ast, 80);
+        assert.equal(layout.blocks[0].scrollable, false);
+    });
+
+    test("appends a horizontal-scrollbar placeholder line for an overflowing table", () => {
+        const layout = buildLayout(doc([wideTable()]), 20);
+        const marker = layout.lines.find(line => line.horizontalScrollbarFor === 0);
+        assert.ok(marker, "expected a horizontalScrollbarFor line to be present");
+    });
+
+    test("registers an overflowing table as a focusable scroll target", () => {
+        const layout = buildLayout(doc([wideTable()]), 20);
+        assert.deepEqual(layout.focusables, [{ type: "scroll", blockIndex: 0 }]);
+    });
+
 });
 
 describe("buildLayout - conditionals", () => {

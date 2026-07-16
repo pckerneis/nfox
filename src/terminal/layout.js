@@ -8,8 +8,8 @@ const { RESET } = styles;
 
 // A layout turns a document AST into a flat, screen-agnostic array of lines
 // plus block metadata (where each block starts/ends, and — for blocks that
-// can overflow horizontally, currently code blocks, including ones nested
-// inside a quote — how wide their content actually is). It knows nothing
+// can overflow horizontally, currently code blocks and tables, including
+// ones nested inside a quote — how wide their content actually is). It knows nothing
 // about a real terminal: no size queries, no cursor moves, no raw mode. That
 // split is what lets scrolling math (viewport.js) and layout be unit-tested
 // without a TTY, and lets a future DOM host reuse the same block model
@@ -24,13 +24,13 @@ const { RESET } = styles;
 // no entry of its own (it has no scrollable content), but each of its
 // children — including a nested quote's own children — gets a real entry at
 // the point it's encountered, exactly like a top-level block. That's what
-// lets Tab-focus and horizontal scroll reach a code block nested inside a
-// quote: it's just another entry in the same flat array, with its own
-// `viewportWidth` (the width left over after the enclosing quote markers).
+// lets Tab-focus and horizontal scroll reach a code block or table nested
+// inside a quote: it's just another entry in the same flat array, with its
+// own `viewportWidth` (the width left over after the enclosing quote markers).
 //
 // `focusables` is a second flat, document-order list of every element the
-// CLI runtime's Tab key should be able to reach: scrollable code blocks
-// (`{ type: "scroll", blockIndex }`, referencing the `blocks` entry above),
+// CLI runtime's Tab key should be able to reach: scrollable code blocks and
+// tables (`{ type: "scroll", blockIndex }`, referencing the `blocks` entry above),
 // `[input:name]` fields (`{ type: "input", name }`), `[action:id|label]`
 // buttons (`{ type: "action", id, label }`), and `[label](url)` links
 // (`{ type: "link", url, external, blockIndex, node }` — `node` is the
@@ -115,7 +115,10 @@ function layoutList(node, width, state, focus, focusables, blockIndex, palette, 
 function layoutTable(node, state, focus, focusables, blockIndex, palette, theme) {
     node.header.forEach(cell => collectFocusables(cell.children, focusables, blockIndex, state));
     node.rows.forEach(row => row.forEach(cell => collectFocusables(cell.children, focusables, blockIndex, state)));
-    return renderTableRows(node, state, focus, palette, theme, blockIndex).map(text => ({ text }));
+    const lines = renderTableRows(node, state, focus, palette, theme, blockIndex).map(text => ({ text }));
+    const contentWidth = Math.max(...lines.map(line => visibleLength(line.text)));
+
+    return { lines, contentWidth };
 }
 
 function layoutCanvas(node, state, palette) {
@@ -221,12 +224,40 @@ export function buildLayout(ast, width, state = {}, focus = {}) {
             const { lines: codeLines, contentWidth } = layoutCodeBlock(node, activePalette, activeTheme);
             const scrollable = contentWidth > innerWidth;
             const blockIndex = blocks.length;
-            blocks.push({ type: "code", contentWidth, scrollable, viewportWidth: innerWidth });
+            blocks.push({
+                type: "code", contentWidth, scrollable, viewportWidth: innerWidth,
+                scrollbarStyle: styleToAnsi(resolveThemeStyle(activeTheme, "scrollbar"), activePalette),
+                scrollbarFocusStyle: styleToAnsi(resolveThemeStyle(activeTheme, "scrollbar-focus"), activePalette)
+            });
 
             if (scrollable)
                 focusables.push({ type: "scroll", blockIndex });
 
             codeLines.forEach(line => {
+                lines.push({ prefix: coloredMarker, text: line.text });
+                lineBlocks.push(blockIndex);
+            });
+            if (scrollable) {
+                lines.push({ text: "", horizontalScrollbarFor: blockIndex, prefix: coloredMarker });
+                lineBlocks.push(blockIndex);
+            }
+            return;
+        }
+
+        if (node.type === "table") {
+            const blockIndex = blocks.length;
+            const { lines: tableLines, contentWidth } = layoutTable(node, state, focus, focusables, blockIndex, activePalette, activeTheme);
+            const scrollable = contentWidth > innerWidth;
+            blocks.push({
+                type: "table", contentWidth, scrollable, viewportWidth: innerWidth,
+                scrollbarStyle: styleToAnsi(resolveThemeStyle(activeTheme, "scrollbar"), activePalette),
+                scrollbarFocusStyle: styleToAnsi(resolveThemeStyle(activeTheme, "scrollbar-focus"), activePalette)
+            });
+
+            if (scrollable)
+                focusables.push({ type: "scroll", blockIndex });
+
+            tableLines.forEach(line => {
                 lines.push({ prefix: coloredMarker, text: line.text });
                 lineBlocks.push(blockIndex);
             });
@@ -247,7 +278,6 @@ export function buildLayout(ast, width, state = {}, focus = {}) {
             node.type === "paragraph" ? layoutParagraph(node, innerWidth, state, focus, activePalette, activeTheme, blockIndex) :
             node.type === "hr" ? layoutHr(innerWidth, activePalette, activeTheme) :
             node.type === "list" ? layoutList(node, innerWidth, state, focus, focusables, blockIndex, activePalette, activeTheme) :
-            node.type === "table" ? layoutTable(node, state, focus, focusables, blockIndex, activePalette, activeTheme) :
             node.type === "canvas" ? layoutCanvas(node, state, activePalette) :
             null;
 

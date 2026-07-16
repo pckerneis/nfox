@@ -291,6 +291,33 @@ describe("runCli - focus and viewport", () => {
         assert.doesNotMatch(fake.rawText(), /█/);
     });
 
+    test("an overflowing block's horizontal scrollbar switches to the theme's focus colour as Tab moves between blocks", () => {
+        const filePath = writeDoc("scrollbar-focus.nfox", [
+            "```",
+            "one two three four five six seven eight nine ten eleven twelve",
+            "```",
+            "",
+            "```",
+            "aaa bbb ccc ddd eee fff ggg hhh iii jjj kkk lll mmm nnn ooo ppp",
+            "```"
+        ].join("\n"));
+
+        const fake = createFakeScreen({ columns: 20, rows: 20 });
+        runCli(filePath, { screen: fake.screen });
+
+        // The first focusable is focused from the start (focusPos starts at
+        // 0), so its scrollbar already reads in the focus colour, while the
+        // second block's is still the plain "scrollbar" role.
+        const lines = () => fake.rawText().split("\n");
+        assert.match(lines()[3], /^\x1b\[38;5;6m[━─]+\x1b\[0m/);
+        assert.match(lines()[8], /^\x1b\[38;5;8m[━─]+\x1b\[0m/);
+
+        fake.pressKey("tab");
+
+        assert.match(lines()[3], /^\x1b\[38;5;8m[━─]+\x1b\[0m/);
+        assert.match(lines()[8], /^\x1b\[38;5;6m[━─]+\x1b\[0m/);
+    });
+
 });
 
 describe("runCli - links", () => {

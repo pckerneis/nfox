@@ -1,0 +1,220 @@
+---
+title: scripting reference
+model:
+  clicks: 0
+  items: [3, 1, 4, 1, 5, 9, 2, 6]
+  toggled: false
+  bumps: 0
+---
+# scripting reference
+
+This page covers `state` and everything that touches it: the `{expr}`
+language you read it with, the `@on ... @end` handlers you write it with, the
+built-in functions available inside an expression, and the four effects
+(`create`/`search`/`save`/`load`) that reach outside `state` entirely, onto
+disk. See [widget reference](widget-reference) for the markup these values
+get dropped into.
+
+## state
+
+`state` starts from frontmatter's `model:` block, one field per indented
+line — a number, `true`/`false`, a quoted string, or a `[...]` array literal
+(arrays can nest: `[[1, 2], [3, 4]]`). Two fields exist on every document
+without being declared: `frame` (an int, counts up once per tick) and `time`
+(ms elapsed alongside it) — both start at `0` and only move once the document
+opts into `## the clock` below. A handler can also introduce a brand new
+field just by assigning to it (`docs = search(query)`, say) — nothing has to
+pre-declare it in `model:` first.
+
+`state` always restarts from `model:` when the document is (re)opened; only
+`save`/`load` (`## effects`) survive past that.
+
+Live right now: clicks = {clicks}, items = {items}, frame = {frame}.
+
+## expressions
+
+`{expr}` — and every `@if`/`@for` condition, table cell, and canvas
+`char`/`fg`/`bg` formula — is the same small language, evaluated against
+`state`:
+
+- numbers (`2`, `3.5`), strings (`"hi\n"`, with `\n`/`\t` escapes), `true` /
+  `false`, `null`
+- arithmetic `+ - * / %`: `2 + 3 * 4` is {2 + 3 * 4}
+- comparison `== != < <= > >=`: `3 > 2` is {3 > 2}
+- logic `&& ||` and unary `! -`: `!false && 1 > 0` is {!false && 1 > 0}
+- string `+` concatenates: `"a" + "b"` is {"a" + "b"}
+- ternary `cond ? a : b`: `clicks > 0 ? "clicked" : "not yet"` is
+  {clicks > 0 ? "clicked" : "not yet"}
+- array literal `[a, b, ...]`: `[1, 2, 3]` is {[1, 2, 3]}
+- `.property` reads a property off an object value — the only state shaped
+  like that today is one item out of `search()`'s result array (`## effects`)
+- `[index]` reads an array element, and `.length` reads its length the same
+  way, no dedicated function needed: `items[0]` is {items[0]},
+  `items.length` is {items.length}
+- `(...)` groups, overriding precedence — low to high: `||`, `&&`,
+  `==`/`!=`, comparisons, `+`/`-`, then `*`/`/`/`%`, with unary `!`/`-`
+  binding tightest of all.
+
+## statements
+
+A line inside `@on ... @end` is one of exactly two shapes:
+
+- `name = expr` / `name += expr` / `name -= expr` / `name *= expr` /
+  `name /= expr` — evaluates `expr` against the *current* state and writes
+  the result to `state.name`
+- a bare `name(args)` call — either a pure function misused as a statement
+  (harmless, just discards the result) or one of the four effects below,
+  which is the only place an effect can be called from at all
+
+[action:inc|+1] [action:double|×2] [action:reset|reset] — clicks: {clicks}
+
+@on action:inc
+clicks += 1
+@end
+
+@on action:double
+clicks *= 2
+@end
+
+@on action:reset
+clicks = 0
+@end
+
+## functions
+
+Pure, side-effect-free — usable inside `{expr}`, `@if`, a table cell, or a
+canvas formula, as well as the right-hand side of a statement.
+
+### math
+
+| function | does |
+| --- | --- |
+| `floor(n)` `ceil(n)` `round(n)` | round toward −∞ / +∞ / nearest |
+| `abs(n)` | absolute value |
+| `sqrt(n)` `pow(a, b)` `exp(n)` `log(n)` | square root, exponent, `e^n`, natural log |
+| `sin(n)` `cos(n)` `tan(n)` `atan2(y, x)` | trigonometry, radians |
+| `min(...ns)` `max(...ns)` | smallest / largest of any number of args |
+
+Live: `floor(3.7)` = {floor(3.7)}, `ceil(3.2)` = {ceil(3.2)},
+`round(2.5)` = {round(2.5)}, `abs(-4)` = {abs(-4)}, `sqrt(16)` = {sqrt(16)},
+`pow(2, 5)` = {pow(2, 5)}, `min(4, 1, 9)` = {min(4, 1, 9)},
+`max(4, 1, 9)` = {max(4, 1, 9)}. The plasma canvas in
+[widget reference](widget-reference) is the working example for
+`sin`/`cos`/`atan2` driving colour and motion over time.
+
+### strings
+
+`charAt(str, index)` reads back one character: `charAt("hello", 1)` is
+{charAt("hello", 1)}.
+
+### arrays
+
+Every array function is immutable — each returns a *new* array (or element)
+rather than touching its argument, `push`/`pop` included (unlike the
+JS `Array.prototype` methods of the same name).
+
+| function | does |
+| --- | --- |
+| `head(arr)` `tail(arr)` `last(arr)` | first element, everything but the first, last element |
+| `push(arr, v)` `pop(arr)` | `arr` with `v` appended / its last element dropped |
+| `prepend(arr, v)` | `arr` with `v` inserted at the front |
+| `concat(a, b)` | both arrays joined |
+| `includes(arr, v)` | whether `v` is in `arr` |
+| `slice(arr, start, end)` | the sub-range, same rules as JS's `Array.slice` |
+
+items = {items}
+- `head(items)` = {head(items)}, `tail(items)` = {tail(items)},
+  `last(items)` = {last(items)}
+- `push(items, 9)` = {push(items, 9)}, `pop(items)` = {pop(items)},
+  `prepend(items, 0)` = {prepend(items, 0)}
+- `concat(items, [7, 8])` = {concat(items, [7, 8])}
+- `includes(items, 9)` = {includes(items, 9)}
+- `slice(items, 1, 3)` = {slice(items, 1, 3)}
+
+`items` itself never changes above — every call reads it and hands back a new
+array, same as [snake](snake)'s `body`, which grows and slides by
+`prepend`ing onto itself (or onto `pop` of itself) every tick rather than
+mutating in place.
+
+## conditionals
+
+`@if expr` / `@else` / `@end` picks a branch by truthiness:
+
+@if clicks > 0
+clicks is greater than zero.
+@else
+clicks is still zero — press one of the buttons above.
+@end
+
+## loops
+
+`@for name in expr` / `@end` renders its body once per array element,
+binding `name` to that element. The array has to come from somewhere other
+than `model:` scalars — an effect's return value (`## effects`) is the usual
+source.
+
+## events
+
+- `@on open` — fires once, right when the document is opened, before the
+  first frame is drawn. The only handler that runs before anything is on
+  screen, so it's where a value gets seeded from `load(...)` instead of
+  `model:` (see [persisted counter](persisted-counter)).
+- `@on tick` — fires once per frame while `## the clock` is running.
+- `@on action:id` — fires when `[action:id|label]` is activated (Enter, while
+  focused).
+- `@on key:name` — fires on a keypress not already claimed elsewhere: the
+  arrows, Tab, PageUp/PageDown, Home, and End always scroll or move focus
+  instead, and typing into a focused `[input:]`/`[textarea:]` always types.
+  Anywhere else, a single character (`a`, `1`, ...) or a named key (`enter`,
+  `backspace`) reaches the handler.
+
+toggled = {toggled} — press **t** anywhere on this page (as long as nothing
+with a caret is focused) to flip it.
+
+@on key:t
+toggled = !toggled
+@end
+
+## the clock
+
+An empty `@on tick` opts the whole document into the frame loop — frame
+{frame}, {time}ms elapsed since open. Nothing on this page depends on it, so
+nothing above is animating, but it's the same opt-in the plasma canvas in
+[widget reference](widget-reference) and the whole of [snake](snake) build
+on: every value it drives is a pure function of `(state, frame)`, never
+`random()`, so a frame is always reproducible.
+
+@on tick
+@end
+
+## effects
+
+The other kind of statement: each has a side effect, so none of the four can
+appear inside `{expr}`/`@if`/a canvas formula — only as a line inside
+`@on ... @end`.
+
+| effect | shape | does |
+| --- | --- | --- |
+| `create(path, content)` | statement | writes a new document to disk, then navigates to it; refuses if `path` already exists |
+| `search(query)` | `x = search(query)` | every document whose title (or filename) contains `query`, as `{ title, path }`; empty query matches everything |
+| `save(key, value)` | statement | persists `value` under `key` in this document's sidecar `.nfos` file |
+| `load(key, fallback)` | `x = load(key, fallback)` | reads a value `save` wrote, or `fallback` if `key` was never saved |
+
+`create` needs an `[input:]`/`[textarea:]` to be useful — see
+[creating a document](create-document) for that working example, and
+[search](search) for `search` behind a query box.
+
+Live demo of `save`/`load`, the two that don't need another widget: this
+counter is written to disk on every press, so it survives closing and
+reopening this very document.
+
+bumps: {bumps} — [action:persist|bump & persist]
+
+@on open
+bumps = load("bumps", 0)
+@end
+
+@on action:persist
+bumps += 1
+save("bumps", bumps)
+@end

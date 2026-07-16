@@ -514,11 +514,16 @@ export function runCli(filePath, { screen = createScreen(), openExternal = openE
 
     // `blockIndex` may name a block nested inside a quote, whose usable
     // width (block.viewportWidth) is narrower than the full document width —
-    // the scrollbar track must match that, not the outer viewport.
-    function renderCodeScrollbarLine(blockIndex) {
+    // the scrollbar track must match that, not the outer viewport. Drawn in
+    // the theme's "scrollbar-focus" colour while this block is the Tab-focused
+    // scroll target, "scrollbar" otherwise, so a focused overflowing block is
+    // easy to spot before you even start scrolling it.
+    function renderScrollbarLine(blockIndex) {
         const block = layout.blocks[blockIndex];
         const bar = computeScrollbar({ contentSize: block.contentWidth, viewportSize: block.viewportWidth, offset: scrollX[blockIndex] || 0 });
-        return styles.GRAY + (renderHorizontalScrollbar(bar) || "") + styles.RESET;
+        const focused = focusedEntry()?.type === "scroll" && focusedEntry().blockIndex === blockIndex;
+        const style = focused ? block.scrollbarFocusStyle : block.scrollbarStyle;
+        return style + (renderHorizontalScrollbar(bar) || "") + styles.RESET;
     }
 
     // A line's `prefix` (the quote-marker gutter it's nested under, if any)
@@ -531,7 +536,7 @@ export function runCli(filePath, { screen = createScreen(), openExternal = openE
         const prefix = line.prefix || "";
 
         if (line.horizontalScrollbarFor !== undefined) {
-            return prefix + renderCodeScrollbarLine(line.horizontalScrollbarFor);
+            return prefix + renderScrollbarLine(line.horizontalScrollbarFor);
         }
 
         const blockIndex = layout.lineBlocks[lineIndex];

@@ -30,7 +30,10 @@ export const DEFAULT_THEME = {
 
     code: { ...NONE_STYLE, fg: 6 },
 
-    hr: { ...NONE_STYLE, fg: 8 }
+    hr: { ...NONE_STYLE, fg: 8 },
+
+    scrollbar: { ...NONE_STYLE, fg: 8 },
+    "scrollbar-focus": { ...NONE_STYLE, fg: 6 }
 };
 
 function cloneRoles(roles) {
