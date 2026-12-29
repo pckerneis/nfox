@@ -11,11 +11,18 @@ const pack = (parts, at = 0) => (toByte(parts[at]) << 16) | (toByte(parts[at + 1
 /** The colours of the shell: a page cannot change them. */
 const SHELL = VGA.map(colour => pack(colour));
 
+/** @param {boolean} touch */
+export const barOf = touch => (touch ? 3 : 1);
+
 export class Screen {
-    /** @param {number} columns @param {number} rows */
-    constructor(columns, rows) {
+    /** @param {number} columns @param {number} rows @param {boolean} [touch] Whether fingers touch it. */
+    constructor(columns, rows, touch = false) {
         this.columns = columns;
         this.rows = rows;
+        /** How many lines the shell has at the bottom: a finger is larger than a line (E8). */
+        this.bar = barOf(touch);
+        /** How many lines each thing to choose has. */
+        this.step = touch ? 2 : 1;
         /** The code of the character of each cell. */
         this.chars = new Uint8Array(columns * rows).fill(SPACE);
         /** Colours of each cell, as 0xRRGGBB. */
@@ -44,8 +51,23 @@ export class Screen {
         }
     }
 
+    /** How many lines are above that of the shell. */
+    get room() {
+        return this.rows - this.bar;
+    }
+
+    /** Copies another screen, that is inside this one. @param {Screen} screen @param {number} x */
+    copy({ columns, rows, chars, inks, papers }, x) {
+        for (let y = 0; y < rows; y++) {
+            const to = y * this.columns + x;
+            this.chars.set(chars.subarray(y * columns, (y + 1) * columns), to);
+            this.inks.set(inks.subarray(y * columns, (y + 1) * columns), to);
+            this.papers.set(papers.subarray(y * columns, (y + 1) * columns), to);
+        }
+    }
+
     /** Fills a line with one colour. @param {number} y @param {number} colour */
-    bar(y, colour) {
+    fill(y, colour) {
         this.write(0, y, " ".repeat(this.columns), colour);
     }
 

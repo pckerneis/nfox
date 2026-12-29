@@ -7,9 +7,11 @@ import { readPage, writePage } from "../engine/page.js";
 import { Ask, CHOSEN, Choice, cut } from "./choice.js";
 import { kindOfLink, LONG_LINK, MAX_LINK, makeLink, readLink } from "./link.js";
 import { freeName, wrongName } from "./names.js";
+import { Pad } from "./pad.js";
 import { Play } from "./play.js";
-import { Screen } from "./screen.js";
+import { barOf, Screen } from "./screen.js";
 
+/** @import { Button } from "../engine/engine.js" */
 /** @import { Item } from "./choice.js" */
 
 /**
@@ -24,12 +26,19 @@ import { Screen } from "./screen.js";
  * @property {(key: string) => string | null} memory
  * @property {(key: string, text: string | null) => boolean} remember Nothing forgets it.
  *
+ * @typedef {object} Grid
+ * @property {number} columns
+ * @property {number} rows
+ * @property {{ beside: boolean, columns: number, rows: number }} [pad] Where the buttons go, under the page or on both sides
+ *     of it, and the size of one, in cells.
+ *
  * @typedef {object} Device
  * @property {WebAssembly.Module} module QuickJS.
  * @property {Store} store
  * @property {{ name: string, text: string }[]} examples
- * @property {(page: { columns: number, rows: number } | null) => { columns: number, rows: number }} grid How many cells the
- *     screen has, with the line of the shell, for a page of this size.
+ * @property {(page: { columns: number, rows: number }, pad: boolean) => Grid} grid How many cells the screen has for
+ *     a page of this size, that has the lines of the shell. With `pad`, there is to be room for buttons.
+ * @property {boolean} [touch] Whether the person uses fingers.
  * @property {() => number} now A clock that never goes back, in milliseconds.
  * @property {() => number} date
  * @property {(date: number) => number} offset
@@ -54,6 +63,9 @@ import { Screen } from "./screen.js";
  * @property {boolean} [ctrl]
  */
 
+/** A small page, for the size of lists and questions. */
+const SMALL = { columns: 40, rows: 20 };
+
 const NOTHING = `/* nfox 1
 
 
@@ -75,8 +87,22 @@ export class Shell {
         /** What the last line says over the list or a question. */
         this.message = device.notes.join("  ");
         this.list = new Choice("nfox", [], () => device.quit?.());
-        this.list.hint = `↑↓ choose  Enter play${device.quit ? "  Esc quit" : ""}`;
+        /** @private Where the page is on the screen. */
+        this.area = { x: 0, columns: 0, rows: 0 };
+        /** @private @type {Pad | null} */
+        this.pad = null;
+        /** @private The buttons under each finger. @type {Map<number, Button[]>} */
+        this.fingers = new Map();
+        /** @private @type {{ x: number, y: number, moved: boolean } | null} */
+        this.pressed = null;
+        /** @private The finger that is on the page, and not on a button. */
+        this.pointer = 0;
         this.refresh();
+    }
+
+    /** Whether the list of pages is on screen, and nothing over it. */
+    get isHome() {
+        return this.question === this.list;
     }
 
     /** @private */
@@ -196,6 +222,7 @@ export class Shell {
     /** @param {Choice | Ask} question @private */
     ask(question) {
         this.play?.pause();
+        this.fingers.clear();
         this.message = "";
         this.questions.push(question);
     }
@@ -496,11 +523,27 @@ export class Shell {
     /** Makes the screen of this moment. */
     frame() {
         const { question } = this;
-        const size = !question && this.play?.engine ? this.play.engine : null;
-        const { columns, rows } = this.device.grid(size && { columns: size.columns, rows: size.rows });
-        const screen = new Screen(columns, rows);
+        const { touch = false } = this.device;
+        const size = (!question && this.play?.engine) || SMALL;
+        const used = touch && !question && !this.isTyping ? (this.play?.engine?.buttons() ?? []) : [];
+        const { columns, rows, pad } = this.device.grid({ columns: size.columns, rows: size.rows + barOf(touch) }, used.length > 0);
+        const screen = new Screen(columns, rows, touch);
+        this.area = { x: 0, columns, rows: screen.room };
+        this.pad = null;
         if (question) question.draw(screen);
-        else this.play?.draw(screen);
+        else if (this.play) {
+            if (pad) {
+                const top = screen.room - 3 * pad.rows;
+                this.pad = new Pad(pad, top, columns, used);
+                this.area = pad.beside
+                    ? { x: 3 * pad.columns, columns: columns - 6 * pad.columns, rows: screen.room }
+                    : { ...this.area, rows: top };
+            }
+            const page = new Screen(this.area.columns, this.area.rows);
+            this.play.draw(page);
+            screen.copy(page, this.area.x);
+            this.pad?.draw(screen, new Set([...this.fingers.values()].flat()));
+        }
         this.answer();
         this.lastLine(screen, question);
         return screen;
@@ -508,12 +551,16 @@ export class Shell {
 
     /** @param {Screen} screen @param {Choice | Ask | null} question @private */
     lastLine(screen, question) {
-        const y = screen.rows - 1;
-        screen.bar(y, CHOSEN);
+        const y = screen.room + Math.floor(screen.bar / 2);
+        for (let i = screen.room; i < screen.rows; i++) screen.fill(i, CHOSEN);
+        const { touch } = this.device;
         const { play } = this;
         const message = question ? this.message : play?.message || this.message;
         const name = question || !play ? "" : cut(play.source.name, Math.max(8, Math.floor(screen.columns / 3)));
-        const keys = question ? question.hint : `${play?.keys ? `${play.keys}  ` : ""}m menu  Esc back`;
+        let keys = `${play?.keys ? `${play.keys}  ` : ""}m menu  Esc back`;
+        if (question === this.list) keys = touch ? "touch a page" : `↑↓ choose  Enter play${this.device.quit ? "  Esc quit" : ""}`;
+        else if (question) keys = touch ? "touch here to go back" : question.hint;
+        else if (touch) keys = "touch here for the menu";
         const left = message || keys;
         if (name) screen.write(1, y, name, CHOSEN);
         const start = name ? [...name].length + 3 : 1;
@@ -557,44 +604,80 @@ export class Shell {
         else play?.type(text);
     }
 
-    /** @param {number} x @param {number} y */
-    down(x, y) {
-        /** @private */
-        this.pressed = { x, y };
+    /**
+     * @param {number} x
+     * @param {number} y
+     * @param {number} [finger] Several can touch the buttons at once. One only touches the page.
+     */
+    down(x, y, finger = 0) {
         this.play?.seen();
-        if (!this.question && y < this.device.grid(this.play?.engine ?? null).rows - 1) this.play?.down(x, y);
+        const { area } = this;
+        const onPage = y < area.rows && x >= area.x && x < area.x + area.columns;
+        const buttons = this.question || onPage ? null : this.pad?.at(x, y);
+        if (buttons && y < area.rows + this.padRows) return this.hold(finger, buttons);
+        if (this.pressed) return;
+        this.pointer = finger;
+        this.pressed = { x, y, moved: false };
+        if (!this.question && onPage) this.play?.down(x - area.x, y);
     }
 
-    /** @param {number} x @param {number} y */
-    move(x, y) {
-        if (this.question) return;
-        this.play?.move(x, y);
+    /** How many lines the pad has under the page. @private */
+    get padRows() {
+        return this.pad ? this.pad.top + 3 * this.pad.button.rows - this.area.rows : 0;
     }
 
-    /** @param {number} x @param {number} y */
-    up(x, y) {
+    /** Holds the buttons under a finger, and no longer those that it left. @param {number} finger @param {Button[] | null} buttons @private */
+    hold(finger, buttons) {
+        const before = new Set([...this.fingers.values()].flat());
+        if (buttons) this.fingers.set(finger, buttons);
+        else this.fingers.delete(finger);
+        const after = new Set([...this.fingers.values()].flat());
+        for (const button of before) if (!after.has(button)) this.play?.engine?.press(button, false);
+        for (const button of after) if (!before.has(button)) this.play?.engine?.press(button, true);
+    }
+
+    /** @param {number} x @param {number} y @param {number} [finger] */
+    move(x, y, finger = 0) {
+        if (this.fingers.has(finger)) return this.hold(finger, this.pad?.at(x, y) ?? []);
         const { pressed, question } = this;
+        if (!pressed || finger !== this.pointer) return;
+        if (!question) return this.play?.move(x - this.area.x, y);
+        if (y === pressed.y) return;
+        pressed.moved = true;
+        pressed.y -= question.wheel(pressed.y - y);
+    }
+
+    /** @param {number} x @param {number} y @param {number} [finger] */
+    up(x, y, finger = 0) {
+        if (this.fingers.has(finger)) return this.hold(finger, null);
+        const { pressed, question } = this;
+        if (!pressed || finger !== this.pointer) return;
         this.pressed = null;
-        if (!pressed) return;
-        const { rows } = this.device.grid(question ? null : (this.play?.engine ?? null));
         if (question) {
-            if (pressed.x !== x || pressed.y !== y) return;
-            if (y === rows - 1 && this.questions.length > 0) this.back();
+            if (pressed.moved) return;
+            if (y >= this.area.rows && this.questions.length > 0) this.back();
             else question.touch(x, y);
-        } else if (pressed.y === rows - 1) this.menu();
+        } else if (pressed.y >= this.area.rows + this.padRows) this.menu();
         else this.play?.up();
         this.answerNow();
     }
 
     /** @param {number} columns @param {number} rows */
     wheel(columns, rows) {
-        if (this.question) this.question.wheel(rows);
+        if (this.question) this.question.wheel(rows * (this.device.touch ? 2 : 1));
         else this.play?.scroll(columns, rows);
+    }
+
+    /** The keyboard of a phone was put away (N50). */
+    hideKeyboard() {
+        if (!this.question) this.play?.engine?.leave();
     }
 
     /** The person leaves nfox. */
     leave() {
         this.play?.pause();
+        this.fingers.clear();
+        this.pressed = null;
     }
 }
 
@@ -609,9 +692,8 @@ class Preview extends Choice {
     /** @param {Screen} screen */
     draw(screen) {
         super.draw(screen);
-        const top = this.top + this.items.length + 1;
+        const top = this.top + this.items.length * screen.step + 1;
         const lines = this.source.split("\n");
-        for (let i = 0; i < screen.rows - 1 - top; i++)
-            if (lines[i] !== undefined) screen.write(2, top + i, lines[i].replaceAll("\t", " "), 8);
+        for (let i = 0; i < screen.room - top; i++) if (lines[i] !== undefined) screen.write(2, top + i, lines[i].replaceAll("\t", " "), 8);
     }
 }

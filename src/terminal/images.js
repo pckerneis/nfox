@@ -3,17 +3,11 @@
 import { readFileSync } from "node:fs";
 import { crc32, deflateSync } from "node:zlib";
 import { CELL } from "../shell/fit.js";
+import { readFont } from "../shell/font.js";
 
 /** @import { Screen } from "../shell/screen.js" */
 
-/** 16 bytes per character, from the top row (C4). */
-export const FONT = Uint8Array.from(
-    readFileSync(new URL("../../spec/font.hex", import.meta.url), "utf8")
-        .trim()
-        .split("\n")
-        .flatMap(line => line.replace(/^\w+:?\s*/, "").match(/[0-9a-f]{2}/gi) ?? [])
-        .map(byte => Number.parseInt(byte, 16)),
-);
+export const FONT = readFont(readFileSync(new URL("../../spec/font.hex", import.meta.url), "utf8"));
 
 /** @param {string} type @param {Uint8Array} data */
 function chunk(type, data) {
