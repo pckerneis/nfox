@@ -4,12 +4,15 @@
   "private": true,
   "license": "AGPL-3.0-only",
   "type": "module",
+  "bin": {
+    "nfox": "src/terminal/main.js"
+  },
   "engines": {
     "node": ">=24"
   },
   "scripts": {
     "test": "node --test",
-    "types": "tsc",
+    "types": "tsc && tsc -p pages/jsconfig.json",
     "lint": "biome check --error-on-warnings",
     "format": "biome check --write",
     "check": "npm test && npm run types && npm run lint"

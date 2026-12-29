@@ -1,7 +1,7 @@
 {
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
   "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
-  "files": { "includes": ["**/*.js", "**/*.json", "!package-lock.json"] },
+  "files": { "includes": ["**/*.js", "**/*.json", "!package-lock.json", "!pages/*.js"] },
   "formatter": { "indentStyle": "space", "indentWidth": 4, "lineWidth": 140 },
   "javascript": { "formatter": { "arrowParentheses": "asNeeded" } },
   "json": { "formatter": { "indentWidth": 2 } },
@@ -9,6 +9,7 @@
     "domains": { "project": "recommended", "test": "recommended" },
     "rules": {
       "complexity": { "noAdjacentSpacesInRegex": "off" },
+      "suspicious": { "noControlCharactersInRegex": "off" },
       "nursery": { "noFloatingPromises": "error" }
     }
   }

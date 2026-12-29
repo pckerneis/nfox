@@ -1,0 +1,495 @@
+// The shell (spec/shell.md), and what it does with pages.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { readPage } from "../src/engine/page.js";
+import { edit } from "../src/shell/edit.js";
+import { scaleFor } from "../src/shell/fit.js";
+import { makeLink, readLink, SITE } from "../src/shell/link.js";
+import { freeName, fromFileName, toFileName, wrongName } from "../src/shell/names.js";
+import { Sound } from "../src/shell/sound.js";
+import { setUp } from "./device.js";
+
+/** @param {string} drawing @param {string} [code] */
+const page = (drawing, code = "") => `/* nfox 1\n${drawing}\n*/\n${code}\n`;
+
+test("E4: the last line is that of the shell, and a question covers the page", () => {
+    const it = setUp({ a: page("#".repeat(60).concat("\n").repeat(30)) });
+    it.press("Enter");
+    assert.equal(it.lines[18], "#".repeat(60));
+    assert.match(it.last, /^a /);
+    it.press("m");
+    assert.ok(!it.lines.some(line => line.includes("##")));
+});
+
+test("E5: the list has the pages of the device, the last changed first, then the examples", () => {
+    const it = setUp({ old: page("a"), recent: page("b") }, { first: page("c") });
+    const lines = it.lines.filter(line => line !== "").map(line => line.split("  ")[0]);
+    assert.deepEqual(lines, ["nfox", "on this device", "recent", "old", "examples", "first", "↑↓ choose"]);
+});
+
+test("E8: a page is centred, or scrolls when it is too large", () => {
+    const it = setUp({ large: page(Array.from({ length: 50 }, (_, i) => `line ${i}`).join("\n")), small: page("x") });
+    it.press("Enter");
+    assert.equal(it.lines[9], "x");
+    it.press("Escape", "ArrowDown", "Enter");
+    assert.equal(it.lines[0], "line 0");
+    it.shell.wheel(0, 5);
+    assert.equal(it.lines[0], "line 5");
+    it.shell.down(5, 10);
+    it.shell.move(5, 7);
+    it.shell.up(5, 7);
+    assert.equal(it.lines[0], "line 8");
+    it.shell.wheel(0, 500);
+    assert.equal(it.lines[18], "line 49");
+});
+
+test("E8: a page is enlarged by whole numbers when that leaves little empty", () => {
+    const small = { columns: 40, rows: 24 };
+    assert.equal(scaleFor(small, { width: 1000, height: 1250 }), 3);
+    assert.equal(scaleFor(small, { width: 620, height: 2000 }), 620 / 320);
+    assert.equal(scaleFor(small, { width: 200, height: 200 }), 1);
+});
+
+test("E9: the last line has the name, the keys, and messages", () => {
+    const it = setUp({
+        a: page("a é漢", "every(256, () => button.up && button.b)"),
+        b: page("b", "\nfoo()"),
+        c: page("c", 'show("zz", 1)'),
+        d: page("d", "every(256, () => button.up || button.a)"),
+    });
+    it.choose("a");
+    assert.match(it.last, /shown as \?: U\+6F22/);
+    it.press("Escape");
+    it.choose("b");
+    assert.match(it.last, /line 5: ReferenceError/);
+    it.press("Escape");
+    it.choose("c");
+    assert.match(it.last, /not in the drawing: "zz"/);
+    it.press("Escape");
+    it.choose("d");
+    assert.match(it.last, /^d\s+←↑↓→ x/);
+});
+
+test("E10: arrows, X or space, and the key on its left are the buttons", () => {
+    const it = setUp({ a: page("a", "every(256, () => { memory.b = ['up', 'a', 'b'].filter(name => button[name]) })") });
+    it.press("Enter");
+    it.wait();
+    /** @param {string} key @param {string} [place] */
+    const held = (key, place) => {
+        it.shell.key({ key, place, down: true });
+        it.wait(100);
+        const { memory } = it.shell.play?.engine?.memory() ? { memory: it.shell.play.engine.memory() } : { memory: null };
+        it.shell.key({ key, place, down: false });
+        it.wait(100);
+        return memory && "text" in memory ? JSON.parse(memory.text).b.join() : "";
+    };
+    assert.equal(held("ArrowUp"), "up");
+    assert.equal(held("w", "KeyZ"), "b");
+    assert.equal(held("x", "KeyX"), "a");
+    assert.equal(held(" ", "Space"), "a");
+    assert.equal(held("w", "KeyW"), "");
+});
+
+test("E11: Tab goes from one text to touch to the next, Enter touches, Escape goes back", () => {
+    const code = 'touch("[a]", () => { n = "a" }); touch("[b]", () => { n = "b" }); let n = "-"; show("#", () => n)';
+    const it = setUp({ a: page("# [a] [b]", code) });
+    it.press("Enter", "Tab", "Tab", "Enter");
+    assert.equal(it.lines[9], "b [a] [b]");
+    it.press("Tab", "Enter");
+    assert.equal(it.lines[9], "a [a] [b]");
+    it.press("Escape");
+    assert.equal(it.lines[1], "nfox");
+});
+
+test("E12: the menu opens with M or by touching the last line", () => {
+    const it = setUp({ a: page("a", "audio = t => t") });
+    it.press("Enter", "m");
+    for (const label of [
+        "turn the sound off",
+        "start again",
+        "share a link",
+        "remix",
+        "rename",
+        "delete",
+        "copy its text",
+        "make it forget",
+    ])
+        assert.ok(
+            it.lines.some(line => line.startsWith(label)),
+            label,
+        );
+    it.press("Escape");
+    it.shell.down(5, 19);
+    it.shell.up(5, 19);
+    it.choose("turn the sound off");
+    it.heard.length = 0;
+    it.wait(100);
+    assert.equal(it.heard.length, 0);
+});
+
+test("E12: a page starts again, is renamed, deleted, copied, and forgets", async () => {
+    const code = "memory.n = (memory.n ?? 0) + 1; show('###', () => memory.n)";
+    const it = setUp({ a: page("###", code), other: page("o") });
+    it.choose("a");
+    assert.equal(it.lines[9], "1");
+    it.press("m");
+    it.choose("start again");
+    assert.equal(it.lines[9], "2");
+    it.press("m");
+    it.choose("rename");
+    it.shell.type("other");
+    it.press("Enter");
+    assert.ok(it.lines.includes("another page has this name"));
+    it.press(..."other".split("").map(() => "Backspace"));
+    it.shell.type("b");
+    it.press("Enter");
+    assert.deepEqual([...it.pages.keys()], ["other", "b"]);
+    assert.equal(it.lines[9], "3", "what it keeps follows it (N59)");
+    it.press("m");
+    it.choose("make it forget");
+    it.choose("yes");
+    assert.equal(it.lines[9], "1");
+    it.press("m");
+    it.choose("copy its text");
+    await it.settle();
+    assert.deepEqual(it.copied, [page("###", code)]);
+    it.press("m");
+    it.choose("delete");
+    it.choose("no");
+    assert.ok(it.pages.has("b"));
+    it.choose("delete");
+    it.choose("yes");
+    assert.deepEqual([...it.pages.keys()], ["other"]);
+    assert.deepEqual([...it.kept.keys()], []);
+    assert.equal(it.lines[1], "nfox");
+});
+
+test("K2: a remix starts with an empty memory", () => {
+    const it = setUp({}, { a: page("###", "memory.n = (memory.n ?? 0) + 1; show('###', () => memory.n)") });
+    it.choose("a");
+    it.press("m");
+    it.choose("remix");
+    it.press("Enter");
+    assert.deepEqual([...it.pages.keys()], ["a"]);
+    assert.equal(it.lines[9], "1");
+});
+
+test("E13: a page asks for another one, and the person chooses", () => {
+    const tool = page(
+        "[open] [save]\n####",
+        'touch("[open]", () => file.open()); touch("[save]", () => file.save(file.text + "x")); show("####", () => file.name)',
+    );
+    const it = setUp({ night: page("n") }, { tool });
+    it.choose("tool");
+    it.touch("[open]");
+    it.wait();
+    assert.match(it.lines[1], /"tool" asks for a page/);
+    it.choose("night");
+    assert.ok(it.lines.includes("nigh"));
+    it.touch("[save]");
+    it.wait();
+    assert.ok(it.lines.includes("/* nfox 1"), "the page is shown");
+    it.choose("do not save");
+    assert.equal(it.pages.get("night")?.text, page("n"));
+    it.touch("[save]");
+    it.wait();
+    it.choose('replace "night"');
+    assert.equal(it.pages.get("night")?.text, `/* nfox 1\nn\n*/\n\nx\n`);
+    it.touch("[save]");
+    it.wait();
+    it.choose("save it under a new name");
+    it.press("Enter");
+    assert.deepEqual([...it.pages.keys()], ["night", "night 2"]);
+    it.touch("[open]");
+    it.wait();
+    it.choose("none");
+    assert.ok(it.lines.includes("nigh"));
+});
+
+test("E14: a page receives nothing while a question covers it", () => {
+    const it = setUp({ a: page("#####", "show('#####', t => t); every(256, () => { memory.a = button.a })") });
+    it.press("Enter");
+    it.wait(500);
+    const before = it.lines[9];
+    it.press("m", " ");
+    it.wait(5000);
+    it.press("Escape");
+    assert.equal(it.lines[9], before);
+});
+
+test("E15: a share link opens the page, which is not kept", async () => {
+    const it = setUp();
+    await it.shell.openLink(await makeLink({ name: "far", text: page("hello") }));
+    assert.equal(it.lines[9], "hello");
+    assert.equal(it.pages.size, 0);
+    it.press("m");
+    it.choose("remix");
+    it.press("Enter");
+    assert.deepEqual([...it.pages.keys()], ["far"]);
+    await it.shell.openLink(`${SITE}#~1zzzz`);
+    it.press("Escape", "Escape");
+    await it.shell.openLink(`${SITE}#~1zzzz`);
+    assert.match(it.last, /cannot be read/);
+});
+
+test("E16: a long link is told, and one that is too long is not made", async () => {
+    /** @param {number} length */
+    const noise = length => {
+        let n = 1;
+        return Array.from({ length }, () => {
+            n = (n * 48271) % 2147483647;
+            return String.fromCharCode(97 + (n % 26));
+        }).join("");
+    };
+    /** @param {number} length */
+    const share = async length => {
+        const it = setUp({ a: page("a", `// ${noise(length)}`) });
+        it.press("Enter", "m");
+        it.choose("share a link");
+        await it.settle();
+        return it.lines.join(" ");
+    };
+    assert.doesNotMatch(await share(10), /characters/);
+    assert.match(await share(5000), /some apps cut links/);
+    assert.match(await share(60000), /too long for a link/);
+});
+
+test("E17: a link with a password says that a lost one is lost", async () => {
+    const it = setUp({ a: page("secret") });
+    it.press("Enter", "m");
+    it.choose("share a link with");
+    assert.match(it.lines.join(" "), /Nobody can find a lost password again/);
+    it.press("Enter");
+    assert.match(it.lines.join(" "), /cannot be empty/);
+    it.shell.type("été");
+    it.press("Enter");
+    for (let i = 0; i < 100 && !it.lines.some(line => line.startsWith("copy it")); i++) await it.settle();
+    it.choose("copy it");
+    const [link] = it.copied;
+    assert.match(link, /#~2/);
+    assert.equal(await readLink(link, "no"), null);
+    assert.deepEqual(await readLink(link, "e\u0301te\u0301"), { name: "a", text: page("secret") });
+
+    const other = setUp();
+    await other.shell.openLink(link);
+    other.shell.type("été");
+    other.press("Enter");
+    for (let i = 0; i < 100 && !other.shell.play; i++) await other.settle();
+    assert.equal(other.lines[9], "secret");
+});
+
+test("F29: the name of a file is that of the page, with % for what some systems refuse", () => {
+    for (const [name, file] of [
+        ["night", "night.js"],
+        ["a:b", "a%3Ab.js"],
+        ["what?*", "what%3F%2A.js"],
+        [".hidden", "%2Ehidden.js"],
+        ["end.", "end%2E.js"],
+        ["100%", "100%25.js"],
+        ["été ♥", "été ♥.js"],
+    ]) {
+        assert.equal(toFileName(name), file);
+        assert.equal(fromFileName(file), name);
+    }
+    assert.equal(fromFileName("nfox.d.ts"), null);
+    assert.equal(fromFileName(".hidden.js"), null);
+});
+
+test("F30: a link holds the name and the text, compressed as zlib, in base64url", async () => {
+    const all = { name: "été ♥", text: page("░▒▓\n".repeat(50)) };
+    const link = await makeLink(all);
+    assert.match(link, /^https:\/\/[^#]+#~1[\w-]+$/);
+    assert.equal(Buffer.from(link.split("#~1")[1], "base64url")[0] & 15, 8, "zlib starts with a byte that ends with 8");
+    assert.deepEqual(await readLink(link), all);
+    for (const wrong of ["", "x", "#~1", "#~3abc", link.slice(0, -9)]) assert.equal(await readLink(wrong), null);
+    assert.equal(await readLink(await makeLink({ name: "big", text: "a".repeat(4 * 1024 * 1024 + 1) })), null);
+    assert.ok(await readLink(await makeLink({ name: "big", text: "a".repeat(4 * 1024 * 1024) })));
+});
+
+test("N41: only the last demand of a picture is answered", () => {
+    const it = setUp({ a: page("[x]", 'touch("[x]", () => { file.save("a"); file.open() })') });
+    it.press("Enter");
+    it.touch("[x]");
+    it.wait();
+    assert.match(it.lines[1], /asks for a page/);
+});
+
+test("N50: Escape and Tab put the keyboard away, and the page stays", () => {
+    const it = setUp({
+        a: page("____", 'const line = {}; touch("____", () => keyboard.open(line)); show("____", () => line.text || null)'),
+    });
+    it.press("Enter");
+    it.touch("____");
+    assert.ok(it.shell.isTyping);
+    it.shell.type("mab");
+    it.press("m", "ArrowLeft", "Backspace");
+    assert.equal(it.lines[9], "mb");
+    it.press("Escape");
+    assert.equal(it.shell.isTyping, false);
+    assert.equal(it.lines[9], "mb");
+});
+
+test("N57: what a page keeps is saved while it plays, and when it is left", () => {
+    const it = setUp({ a: page("a", 'memory.n = 0; every(800, () => { memory.n++ }); touch("a", () => { memory.n = -5 })') });
+    it.press("Enter");
+    it.wait();
+    it.wait(500);
+    assert.deepEqual(JSON.parse(it.kept.get("page:a") ?? ""), { n: 6 });
+    it.touch("a");
+    it.press("Escape");
+    assert.deepEqual(JSON.parse(it.kept.get("page:a") ?? ""), { n: -5 });
+});
+
+test("N3: t waits when there is no picture for a second", () => {
+    const it = setUp({ a: page("######", "show('######', t => t)") });
+    it.press("Enter");
+    it.wait();
+    it.wait(60000);
+    assert.equal(it.lines[9], "8000");
+});
+
+test("P3: a link to a page that is missing leads to a page that says so", () => {
+    const it = setUp({ a: page("[x] [y]", 'touch("[x]", "/nowhere"); touch("[y]", "/someone/there")') });
+    it.press("Enter");
+    it.touch("[x]");
+    assert.ok(it.lines.includes("nothing here"));
+    it.press("Escape");
+    it.touch("[y]");
+    assert.ok(it.lines.includes("nothing here"));
+    assert.match(it.last, /^\/someone\/there/);
+});
+
+test("P7, P15: an address leads to a page of the device, then to an example, with what it says", () => {
+    const next = page("####", "show('####', query.key)");
+    const it = setUp({ a: page("[x] [y]", 'touch("[x]", "/b?key=one"); touch("[y]", "/c?key=two")'), b: next }, { b: page("no"), c: next });
+    it.choose("a");
+    it.touch("[x]");
+    assert.equal(it.lines[9], "one");
+    it.press("Escape");
+    it.touch("[y]");
+    assert.equal(it.lines[9], "two");
+    it.press("Escape", "Escape");
+    assert.equal(it.lines[1], "nfox");
+});
+
+test("P13: a name has 1 to 40 characters, without some of them", () => {
+    assert.equal(wrongName("a name ♥"), null);
+    for (const name of ["", "  ", "a/b", "a#", "a?", "a%", "a\\", "a:", "a".repeat(41)]) assert.ok(wrongName(name), name);
+    assert.equal(
+        freeName("a", name => ["a", "a 2"].includes(name)),
+        "a 3",
+    );
+    assert.equal(
+        freeName("b", () => false),
+        "b",
+    );
+});
+
+test("T12: a page plays again when its file is saved, and its last good version stays", () => {
+    const it = setUp({ a: page("######", "show('######', t => 'a' + t)") });
+    it.press("Enter");
+    it.wait();
+    it.wait(400);
+    it.pages.set("a", { text: page("######", "show('######', t => 'b' + t)"), changed: 5 });
+    it.wait(400);
+    assert.equal(it.lines[9], "b6400", "t goes on (N4)");
+    it.pages.set("a", { text: page("######", "foo("), changed: 6 });
+    it.wait(400);
+    assert.equal(it.lines[9], "b9600");
+    assert.match(it.last, /line 5: SyntaxError/);
+    it.pages.set("a", { text: page("######", ""), changed: 7 });
+    it.wait(400);
+    assert.equal(it.lines[9], "######");
+    assert.doesNotMatch(it.last, /line/);
+});
+
+test("J5: while a page is edited the seed stays, and starting again draws another", () => {
+    const text = page("######", "const n = Math.random(); show('######', n)");
+    const it = setUp({ a: text });
+    it.press("Enter");
+    const first = it.shell.play?.seed;
+    it.pages.set("a", { text, changed: 5 });
+    it.wait(400);
+    assert.equal(it.shell.play?.seed, first);
+    it.press("m");
+    it.choose("start again");
+    assert.notEqual(it.shell.play?.seed, first);
+});
+
+test("C9: a cell that blinks shows its paper only, half of the time", () => {
+    const it = setUp({ a: page("", 'cursor.speed = 1e9; cursor.blink().type("on")') });
+    it.press("Enter");
+    it.wait();
+    it.wait(10);
+    assert.equal(it.lines[9], "on");
+    it.wait(256);
+    assert.equal(it.lines[9], "");
+});
+
+test("C10: each byte is held for 1/8000 of a second, without smoothing", () => {
+    const samples = new Sound(48000).convert(Uint8Array.of(128, 255, 0));
+    assert.equal(samples.length, 18);
+    assert.equal(samples[5], 0);
+    assert.ok(samples[6] > 0.98 && samples[11] > 0.95);
+    assert.ok(samples[12] < -0.9);
+    const sound = new Sound(44100);
+    let length = 0;
+    for (let i = 0; i < 100; i++) length += sound.convert(new Uint8Array(80).fill(128)).length;
+    assert.ok(Math.abs(length - 44100) <= 1, `${length}`);
+});
+
+test("C11: a constant byte is silence", () => {
+    const samples = new Sound(48000).convert(new Uint8Array(8000).fill(255));
+    assert.ok(Math.abs(samples[47999]) < 0.001);
+});
+
+test("T15: a touch is heard at most 0.2 seconds later", () => {
+    const it = setUp({ a: page("a", 'let v = 128; audio = () => v; touch("a", () => { v = 200 })') });
+    it.press("Enter");
+    it.wait();
+    for (let i = 0; i < 20; i++) it.wait(16);
+    const { length } = it.heard;
+    assert.ok(length > 320 * 8 && length <= 320 * 8 + 1600, `${length}`);
+    it.touch("a");
+    it.wait(16);
+    assert.equal(it.heard.at(-1), 200);
+});
+
+test("a field moves and erases with the usual keys", () => {
+    /** @param {string} text With | for the caret. @param {string} key @param {{ shift?: boolean, ctrl?: boolean }} [held] */
+    const after = (text, key, held) => {
+        const at = text.indexOf("|");
+        const state = edit({ text: text.replace("|", ""), caret: at, anchor: at }, key, held);
+        if (!state) return null;
+        const [first, last] = [Math.min(state.caret, state.anchor), Math.max(state.caret, state.anchor)];
+        const chosen = first === last ? "|" : `<${state.text.slice(first, last)}>`;
+        return state.text.slice(0, first) + chosen + state.text.slice(last);
+    };
+    assert.equal(after("ab|c", "ArrowLeft"), "a|bc");
+    assert.equal(after("ab|c", "ArrowRight", { shift: true }), "ab<c>");
+    assert.equal(after("abc\nd|e", "ArrowUp"), "a|bc\nde");
+    assert.equal(after("abc|\nde\nf", "ArrowDown"), "abc\nde|\nf");
+    assert.equal(after("abc\nd|e", "Home"), "abc\n|de");
+    assert.equal(after("a|bc\nde", "End"), "abc|\nde");
+    assert.equal(after("one two|", "Backspace", { ctrl: true }), "one |");
+    assert.equal(after("a|bc", "Delete"), "a|c");
+    assert.equal(after("a|bc", "a", { ctrl: true }), "<abc>");
+    assert.equal(after("a|bc", "z"), null);
+});
+
+test("the examples that come with nfox run, and are written as nfox writes", () => {
+    const folder = new URL("../pages/", import.meta.url);
+    /** @type {string[]} */
+    const names = JSON.parse(readFileSync(new URL("index.json", folder), "utf8"));
+    const examples = Object.fromEntries(names.map(name => [name, readFileSync(new URL(`${name}.js`, folder), "utf8")]));
+    const it = setUp({}, examples);
+    for (const name of names) {
+        assert.deepEqual(readPage(examples[name]).unknown, []);
+        it.choose(name);
+        for (let i = 0; i < 20; i++) it.wait(100);
+        assert.equal(it.shell.play?.message, "", name);
+        assert.ok(it.shell.play?.engine?.columns === 40, `${name} fits a phone`);
+        it.press("Escape");
+    }
+});

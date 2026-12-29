@@ -23,7 +23,7 @@ The shell does as little as possible: it lists pages, plays them, asks the perso
 - **E9** The last line gives the name of the page, the keys that it uses, and messages: mistakes with their line (J16), keys that are not in the drawing (N11), characters that do not exist (F14).
 - **E10** The four arrows are the cross, X or space is A, and the key left of X is B. Keys go by their place, whatever the layout. On a touch screen, a pad drawn with characters shows the buttons that the page has read, and no other.
 - **E11** Tab goes from one text of `touch` to the next, and Enter touches it. Escape goes back.
-- **E12** A menu, open by a key or by touching the last line, has what can be done with a page: turn the sound off, start again from `t` = 0, share a link, remix, rename, delete, copy its text, forget its memory (K3). What cannot be undone is asked first.
+- **E12** A menu, open by the key M or by touching the last line, has what can be done with a page: turn the sound off, start again from `t` = 0, share a link, remix, rename, delete, copy its text, forget its memory (K3). What cannot be undone is asked first.
 
 ## Questions
 

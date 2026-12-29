@@ -1,0 +1,183 @@
+#!/usr/bin/env node
+// nfox in a terminal.
+
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { basename, dirname, join, resolve } from "node:path";
+import { createInterface } from "node:readline/promises";
+import { quickjs } from "../node/quickjs.js";
+import { kindOfLink, LONG_LINK, MAX_LINK, makeLink } from "../shell/link.js";
+import { fromFileName } from "../shell/names.js";
+import { Shell } from "../shell/shell.js";
+import { openFolder, readText, stampOf } from "./folder.js";
+import { Speaker } from "./speaker.js";
+import { Terminal } from "./terminal.js";
+
+/** @import { Source } from "../shell/shell.js" */
+
+const FRAME = 1000 / 60;
+
+const folder = process.env.NFOX_HOME || join(homedir(), "nfox");
+
+const HELP = `nfox                          opens nfox
+nfox <page>                   plays a page: its name, the path of its file, or a share link
+nfox share <page>             writes the share link of a page
+nfox share --password <page>  the same, with a password
+
+Your pages are files in ${folder}. Write them in any editor: a page that is
+open plays again as soon as its file is saved. NFOX_HOME names another folder.
+`;
+
+const pages = new URL("../../pages/", import.meta.url);
+/** @type {string[]} */
+const names = JSON.parse(readFileSync(new URL("index.json", pages), "utf8"));
+const examples = names.map(name => ({ name, text: readFileSync(new URL(`${encodeURIComponent(name)}.js`, pages), "utf8") }));
+
+/** @param {string} message @returns {never} */
+const stop = message => {
+    process.stderr.write(`nfox: ${message}\n`);
+    process.exit(1);
+};
+
+/**
+ * Finds the page that someone names: a file, then a page of the folder, then an example.
+ * @param {string} name
+ * @param {ReturnType<typeof openFolder>} store
+ * @returns {{ own: string } | { source: Source } | null}
+ */
+function find(name, store) {
+    const path = resolve(name);
+    const page = fromFileName(basename(path));
+    if (page !== null && existsSync(path)) {
+        if (dirname(path) === resolve(folder)) return { own: page };
+        let last = readText(path);
+        const read = () => {
+            // An editor may take the file away for a moment.
+            if (existsSync(path)) last = readText(path);
+            return last;
+        };
+        return { source: { kind: "file", name: page, memory: `file:${path}`, read, stamp: () => stampOf(path) } };
+    }
+    if (store.has(name)) return { own: name };
+    const example = examples.find(one => one.name === name);
+    return example ? { source: { kind: "example", name, memory: `example:${name}`, read: () => example.text } } : null;
+}
+
+/** @param {string[]} words */
+async function share(words) {
+    const locked = words.includes("--password");
+    const [name, ...others] = words.filter(word => word !== "--password");
+    if (!name || others.length > 0) stop("say which page to share: nfox share <page>");
+    const store = openFolder(folder);
+    const found = find(name, store) ?? stop(`there is no page "${name}"`);
+    const page =
+        "own" in found ? { name: found.own, text: store.read(found.own) ?? "" } : { name: found.source.name, text: found.source.read() };
+    let password = "";
+    if (locked) {
+        const ask = createInterface({ input: process.stdin, output: process.stderr });
+        password = await ask.question("Password (nobody can find a lost one again): ");
+        ask.close();
+        if (password === "") stop("a password cannot be empty");
+    }
+    const link = await makeLink(page, password);
+    if (link.length > MAX_LINK)
+        stop(`the link would have ${link.length} characters, and ${MAX_LINK} at most are possible: send the file instead`);
+    if (link.length > LONG_LINK) process.stderr.write(`nfox: this link has ${link.length} characters, and some apps cut it\n`);
+    process.stdout.write(`${link}\n`);
+}
+
+/** Copies with a program of the computer. @param {string} text */
+function copyHere(text) {
+    if (process.env.SSH_CONNECTION) return false;
+    /** @type {Record<string, string[][]>} */
+    const known = { darwin: [["pbcopy"]], win32: [["clip"]] };
+    const programs = known[process.platform] ?? [["wl-copy"], ["xclip", "-selection", "clipboard"]];
+    return programs.some(
+        ([name, ...args]) => spawnSync(name, args, { input: text, stdio: ["pipe", "ignore", "ignore"], timeout: 1000 }).status === 0,
+    );
+}
+
+/** @param {string | undefined} name What to open. */
+async function run(name) {
+    if (!process.stdin.isTTY || !process.stdout.isTTY) stop("it needs a terminal");
+    const store = openFolder(folder);
+    const link = name !== undefined && kindOfLink(name) !== null;
+    const found = name === undefined || link ? null : (find(name, store) ?? stop(`there is no page "${name}"`));
+
+    const terminal = new Terminal(process.stdin, process.stdout, process.env);
+    await terminal.start();
+    const speaker = new Speaker(message => {
+        shell.message = message;
+        if (shell.play) shell.play.message = message;
+    });
+    let running = true;
+    const leave = () => {
+        if (!running) return;
+        running = false;
+        shell.leave();
+        speaker.stop();
+        terminal.stop();
+        // Some terminals answer late: nothing of it should reach the person's own shell.
+        setTimeout(() => process.exit(0), 20);
+    };
+    const shell = new Shell({
+        module: quickjs,
+        store,
+        examples,
+        grid: page => terminal.grid(page),
+        now: () => performance.now(),
+        date: () => Date.now(),
+        offset: date => -new Date(date).getTimezoneOffset(),
+        seed: () => crypto.getRandomValues(new Int32Array(1))[0],
+        async copy(text) {
+            if (!copyHere(text)) terminal.copy(text);
+            return true;
+        },
+        play: bytes => speaker.play(bytes),
+        notes: terminal.notes,
+        quit: leave,
+    });
+    process.on("SIGTERM", leave);
+    process.on("SIGHUP", leave);
+    process.on("uncaughtException", error => {
+        terminal.stop();
+        process.stderr.write(`${error.stack}\n`);
+        process.exit(1);
+    });
+
+    terminal.listen = input => {
+        if (input.kind === "quit") {
+            const selected = shell.isTyping ? (shell.play?.selected ?? "") : "";
+            if (selected === "") leave();
+            else if (!copyHere(selected)) terminal.copy(selected);
+        } else if (input.kind === "key") shell.key(input.key);
+        else if (input.kind === "text") {
+            if (shell.isTyping) shell.type(input.text);
+        } else if (input.kind === "focus") {
+            if (!input.on) shell.play?.release();
+        } else if (input.kind === "mouse") {
+            const { action, x, y, dx, dy } = input;
+            if (action === "wheel") shell.wheel(3 * dx, 3 * dy);
+            else shell[action](x, y);
+        }
+    };
+
+    if (name !== undefined && link) await shell.openLink(name);
+    else if (found && "own" in found) shell.openOwn(found.own);
+    else if (found) shell.open(found.source);
+
+    const frame = () => {
+        if (!running) return;
+        const start = performance.now();
+        terminal.show(shell.frame());
+        setTimeout(frame, Math.max(1, FRAME - (performance.now() - start)));
+    };
+    frame();
+}
+
+const [first, ...rest] = process.argv.slice(2);
+if (first === "--help" || first === "-h" || first === "help") process.stdout.write(HELP);
+else if (first === "share") await share(rest);
+else if (first?.startsWith("-") || rest.length > 0) stop(`this is not a command\n\n${HELP}`);
+else await run(first);

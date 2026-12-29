@@ -1,0 +1,175 @@
+// The terminal (part T of spec/platform.md).
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import { inflateSync } from "node:zlib";
+import { readLink } from "../src/shell/link.js";
+import { Screen } from "../src/shell/screen.js";
+import { CharacterPainter, nearest256 } from "../src/terminal/characters.js";
+import { openFolder } from "../src/terminal/folder.js";
+import { FONT, toPng } from "../src/terminal/images.js";
+import { InputReader } from "../src/terminal/input.js";
+
+/** @param {...string} parts What comes, one after the other. */
+const read = (...parts) => {
+    const reader = new InputReader();
+    return parts.flatMap(part => reader.read(new TextEncoder().encode(part)));
+};
+/** @param {string} text */
+const keys = text => read(text).flatMap(input => (input.kind === "key" ? [input.key] : []));
+
+/** @param {(folder: string) => void} run */
+const inFolder = run => {
+    const folder = mkdtempSync(join(tmpdir(), "nfox-"));
+    try {
+        run(folder);
+    } finally {
+        rmSync(folder, { recursive: true });
+    }
+};
+
+test("T2: keys, texts and the mouse are read", () => {
+    assert.deepEqual(
+        keys("\x1b[A\x1bOB\r\t\x1b[Z\x7f").map(({ key, shift = false }) => key + (shift ? "+" : "")),
+        ["ArrowUp", "ArrowDown", "Enter", "Tab", "Tab+", "Backspace"],
+    );
+    assert.deepEqual(read("é"), [
+        { kind: "key", key: { key: "é", place: undefined, down: true } },
+        { kind: "text", text: "é" },
+    ]);
+    assert.deepEqual(
+        read("\x1b[<0;3;2M\x1b[<32;4;2M\x1b[<0;4;2m\x1b[<65;1;1M").map(
+            input => input.kind === "mouse" && [input.action, input.x, input.y, input.dy],
+        ),
+        [
+            ["down", 2, 1, 0],
+            ["move", 3, 1, 0],
+            ["up", 3, 1, 0],
+            ["wheel", 0, 0, 1],
+        ],
+    );
+    assert.deepEqual(read("\x03"), [{ kind: "quit" }]);
+});
+
+test("T2: what is pasted is one text, even cut in pieces", () => {
+    assert.deepEqual(read("\x1b[200~a\nb\x1b[A", "c\x1b[20", "1~\x1b", "[A"), [
+        { kind: "text", text: "a\nb\x1b[Ac" },
+        { kind: "key", key: { key: "ArrowUp", shift: false, ctrl: false, down: true } },
+    ]);
+});
+
+test("T2: a lone escape is a key, once nothing follows", () => {
+    const reader = new InputReader();
+    assert.deepEqual(reader.read(Uint8Array.of(27)), []);
+    assert.deepEqual(reader.flush(), [{ kind: "key", key: { key: "Escape", down: true } }]);
+});
+
+test("T8: a terminal that says when a key is let go is read", () => {
+    const [down, up] = keys("\x1b[120;1:1;120u\x1b[120;1:3u");
+    assert.deepEqual([down.down, down.place, up.down, up.place], [true, "KeyX", false, "KeyX"]);
+    // On a French keyboard, W is where Z is on an American one.
+    assert.equal(keys("\x1b[119::122;1:1;119u")[0].place, "KeyZ");
+    assert.equal(keys("\x1b[122::119;1:1;122u")[0].place, undefined);
+    assert.equal(keys("w")[0].place, "KeyZ");
+    assert.deepEqual(
+        read("\x1b[?31u\x1b_Gi=9;OK\x1b\\\x1b[6;32;16t\x1b[?1016;2$y\x1b[?62c").map(
+            input => input.kind === "answer" && [input.name, input.ok],
+        ),
+        [
+            ["keyboard", true],
+            ["graphics", true],
+            ["cell", true],
+            ["pixels", true],
+            ["attributes", true],
+        ],
+    );
+});
+
+test("T9: an image has the font of nfox, to the pixel", () => {
+    const screen = new Screen(2, 1);
+    screen.write(0, 0, "A▄", 14 + 16);
+    const png = toPng(screen, 2);
+    assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [32, 32]);
+    const palette = png.indexOf("PLTE") + 4;
+    const data = png.indexOf("IDAT");
+    const pixels = inflateSync(png.subarray(data + 4, data + 4 + png.readUInt32BE(data - 4)));
+    /** @param {number} x @param {number} y */
+    const colour = (x, y) => png.readUIntBE(palette + 3 * pixels[y * 33 + 1 + x], 3);
+    for (let y = 0; y < 32; y++)
+        for (let x = 0; x < 32; x++) {
+            const code = x < 16 ? 65 : 0xdc;
+            const set = FONT[code * 16 + (y >> 1)] & (128 >> ((x >> 1) % 8));
+            assert.equal(colour(x, y), set ? 0xffff55 : 0x0000aa);
+        }
+});
+
+test("T9: elsewhere the characters of the terminal are used, and only what changed is sent", () => {
+    const painter = new CharacterPainter(true);
+    const screen = new Screen(4, 2);
+    screen.write(0, 0, "ab♥c", 12);
+    const first = painter.paint(screen);
+    assert.match(first, /38;2;255;85;85/);
+    assert.match(first, /ab♥\x1b\[1;4Hc/);
+    const next = new Screen(4, 2);
+    next.write(0, 0, "ab♥d", 12);
+    assert.equal(painter.paint(next), "\x1b[1;4H\x1b[38;2;255;85;85;48;2;0;0;0md");
+    assert.deepEqual([0x000000, 0xffffff, 0xff0000, 0x808080].map(nearest256), [16, 231, 196, 244]);
+});
+
+test("T12: a folder has one file per page, and what pages keep", () => {
+    inFolder(folder => {
+        const store = openFolder(folder);
+        assert.deepEqual(store.list(), []);
+        store.write("a:b", "text");
+        assert.equal(readFileSync(join(folder, "a%3Ab.js"), "utf8"), "text");
+        assert.deepEqual(
+            store.list().map(({ name }) => name),
+            ["a:b"],
+        );
+        const before = store.stamp("a:b");
+        writeFileSync(join(folder, "a%3Ab.js"), "longer text");
+        assert.notEqual(store.stamp("a:b"), before);
+        store.remember("page:a:b", "{}");
+        store.rename("a:b", "c");
+        assert.deepEqual(
+            [store.has("a:b"), store.read("c"), store.memory("page:c"), store.memory("page:a:b")],
+            [false, "longer text", "{}", null],
+        );
+        store.remove("c");
+        assert.deepEqual([store.list(), store.memory("page:c"), store.stamp("c")], [[], null, null]);
+    });
+});
+
+test("T13: one command makes the share link of a page or of a file", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "nfox-"));
+    try {
+        const file = join(folder, "far.js");
+        writeFileSync(file, "/* nfox 1\nfar\n*/\n");
+        /** @param {...string} words */
+        const run = (...words) =>
+            spawnSync(process.execPath, [new URL("../src/terminal/main.js", import.meta.url).pathname, ...words], {
+                env: { ...process.env, NFOX_HOME: join(folder, "home") },
+                encoding: "utf8",
+            });
+        assert.deepEqual(await readLink(run("share", file).stdout.trim()), { name: "far", text: "/* nfox 1\nfar\n*/\n" });
+        assert.equal((await readLink(run("share", "welcome").stdout.trim()))?.name, "welcome");
+        assert.equal(run("share", "nowhere").status, 1);
+    } finally {
+        rmSync(folder, { recursive: true });
+    }
+});
+
+test("T14: editors find the types of a page in the folder, and they have all the names", () => {
+    inFolder(folder => {
+        openFolder(folder);
+        const types = readFileSync(join(folder, "nfox.d.ts"), "utf8");
+        assert.ok(JSON.parse(readFileSync(join(folder, "jsconfig.json"), "utf8")).include.includes("nfox.d.ts"));
+        const api = readFileSync(new URL("../spec/api.md", import.meta.url), "utf8");
+        const table = api.slice(api.indexOf("## All the names"), api.indexOf("- **N1**"));
+        const names = [...table.matchAll(/^\| (`.*?) \|/gm)].flatMap(([, cell]) => [...cell.matchAll(/`(\w+)`/g)].map(([, name]) => name));
+        assert.deepEqual([...types.matchAll(/^declare (?:const|var|function) (\w+)/gm)].map(([, name]) => name).sort(), names.sort());
+    });
+});
