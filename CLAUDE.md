@@ -7,5 +7,6 @@
 - The code is written from the specs, and is not copied from anywhere else.
 - Plain JavaScript modules, no build step. Types go in JSDoc comments, and `npm run types` checks them.
 - `npm test` runs all the tests, with nothing to install.
+- Run `npm run check` before each commit: tests, types and lint. `npm run format` fixes the format. Biome formats JavaScript and JSON only: the examples of `spec/` keep their own layout.
 - Everything in this repository is in English: code, documents, commits, pull requests.
 - Name nobody in documents. Write "the administrator" or "the author".

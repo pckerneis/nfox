@@ -5,14 +5,18 @@
   "license": "AGPL-3.0-only",
   "type": "module",
   "engines": {
-    "node": ">=22"
+    "node": ">=24"
   },
   "scripts": {
     "test": "node --test",
-    "types": "tsc"
+    "types": "tsc",
+    "lint": "biome check --error-on-warnings",
+    "format": "biome check --write",
+    "check": "npm test && npm run types && npm run lint"
   },
   "devDependencies": {
-    "@types/node": "^22.20.8",
+    "@biomejs/biome": "2.6.12",
+    "@types/node": "^24.19.5",
     "typescript": "^7.1.2"
   }
 }

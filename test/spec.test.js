@@ -1,7 +1,7 @@
 // The files of spec/ hold together: numbers, links, examples and tables.
-import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import test from "node:test";
 import { Script } from "node:vm";
 
 const folder = new URL("../spec/", import.meta.url);
@@ -24,7 +24,9 @@ test("a rule that is named exists", () => {
     const known = new Set(rules.map(({ rule }) => rule));
     for (const name of names) {
         // Examples and tables of characters are not text that names rules.
-        const text = read(name).replace(/```[\s\S]*?```/g, "").replace(/`[^`\n]*`/g, "");
+        const text = read(name)
+            .replace(/```[\s\S]*?```/g, "")
+            .replace(/`[^`\n]*`/g, "");
         for (const [rule] of text.matchAll(/\b[A-Z]\d+\b/g)) assert.ok(known.has(rule), `${rule}, in ${name}`);
     }
 });
@@ -41,10 +43,15 @@ test("F3: the examples are valid scripts", () => {
 });
 
 test("C2: the table has 256 characters, that differ except the three spaces", () => {
-    const lines = read("screen.md").split("\n").filter(line => /^[0-9a-f]0    /.test(line));
+    const lines = read("screen.md")
+        .split("\n")
+        .filter(line => /^[0-9a-f]0    /.test(line));
     const all = lines.flatMap(line => Array.from({ length: 16 }, (_, i) => [...line][6 + 2 * i] ?? " "));
     assert.equal(all.length, 256);
-    assert.deepEqual(all.flatMap((c, i) => c === " " ? [i] : []), [0, 32, 255]);
+    assert.deepEqual(
+        all.flatMap((c, i) => (c === " " ? [i] : [])),
+        [0, 32, 255],
+    );
     assert.equal(new Set(all).size, 254);
 });
 
