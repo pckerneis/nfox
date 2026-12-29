@@ -313,6 +313,11 @@ export class Engine {
         return result;
     }
 
+    /** The date of the page, in milliseconds. */
+    get date() {
+        return this.origin + (this.t * 1000) / RATE;
+    }
+
     /**
      * Follows the date of the device, after it slept or when its clock was set (J3).
      * @param {number} date The date now.

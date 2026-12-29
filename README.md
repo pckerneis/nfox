@@ -17,7 +17,27 @@ touch("[ +1 ]", () => { n++ })
 
 The rules come first, and the code follows them. [`spec/platform.md`](spec/platform.md) says what nfox is, how to use the rules, and in which order it is built. [`spec/api.md`](spec/api.md) is the one to read to write a page.
 
-The engine that plays a page is in `src/engine/`. It knows nothing of the browser nor of the terminal, which come next.
+## In a terminal
+
+```
+npm link         # once, here: it adds the command nfox
+nfox             # opens nfox
+nfox --help      # the other commands
+```
+
+Your pages are files in the folder `nfox` of your home. Write them in any editor: a page that is open plays again as soon as its file is saved. In kitty and Ghostty, nfox has its own font, to the pixel, and knows when a key is let go. For sound, it needs a program that plays it: `paplay`, `aplay`, or those of sox or ffmpeg.
+
+## The code
+
+| Folder | |
+| --- | --- |
+| `spec/` | the rules |
+| `src/engine/` | plays a page. It knows nothing of the browser nor of the terminal |
+| `src/shell/` | what is around a page, the same on the site and in the terminal |
+| `src/terminal/` | the terminal. The site comes next |
+| `pages/` | the examples that come with nfox |
+| `types/` | what editors read to know the names of a page |
+| `vendor/quickjs/` | the engine of JavaScript that runs the code of pages |
 
 ## Working on it
 
