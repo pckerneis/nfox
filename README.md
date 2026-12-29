@@ -21,12 +21,15 @@ There is no code to run yet: the first step is the engine and the terminal.
 
 ## Working on it
 
-Plain JavaScript, with no build step. Types are written in comments, and TypeScript only checks them. It needs Node 22 or later.
+Plain JavaScript, with no build step. Types are written in comments, and TypeScript only checks them. It needs Node 24 or later. Biome checks the style of the code and formats it.
 
 ```
 npm test         # the tests, with nothing to install
-npm install      # once, for the types
+npm install      # once, for what follows
 npm run types    # checks the types
+npm run lint     # looks for mistakes, and checks the format
+npm run format   # puts the code in that format
+npm run check    # tests, types and lint, as on each pull request
 ```
 
 ## Licences

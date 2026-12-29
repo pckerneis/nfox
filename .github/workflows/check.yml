@@ -1,4 +1,4 @@
-# Runs the tests and checks the types.
+# Runs the tests, checks the types and the style of the code.
 name: Check
 
 on:
@@ -12,11 +12,15 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: [24, 26]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: ${{ matrix.node }}
       - run: npm ci
       - run: npm test
       - run: npm run types
+      - run: npm run lint
