@@ -1,5 +1,6 @@
 // The files of spec/ hold together: numbers, links, examples and tables.
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { Script } from "node:vm";
@@ -62,4 +63,18 @@ test("C4: the font has 16 bytes for each of the 256 characters, in order", () =>
         assert.match(line, /^[0-9a-f]{2}:?( ?[0-9a-f]{2}){16}$/i);
         assert.equal(parseInt(line, 16), i);
     });
+});
+
+test("QuickJS is the one that was chosen, byte for byte", () => {
+    const bytes = readFileSync(new URL("../vendor/quickjs/quickjs.wasm", import.meta.url));
+    assert.equal(createHash("sha256").update(bytes).digest("hex"), "105c3bed22d457e43e3d1c3c1c6959fda62a8fe06f0fc8a985303c3a2be72232");
+});
+
+test("T1: the engine uses nothing of Node nor of the browser", () => {
+    const engine = new URL("../src/engine/", import.meta.url);
+    for (const name of readdirSync(engine)) {
+        const text = readFileSync(new URL(name, engine), "utf8");
+        for (const [, from] of text.matchAll(/^import .* from "(.*)";$/gm)) assert.match(from, /^\.\/\w+\.js$/, name);
+        assert.doesNotMatch(text.replace(/\/\/.*|\/\*[\s\S]*?\*\//g, ""), /\b(?:process|Buffer|document|window)\b[.[]/, name);
+    }
 });

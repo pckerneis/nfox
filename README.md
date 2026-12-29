@@ -17,7 +17,7 @@ touch("[ +1 ]", () => { n++ })
 
 The rules come first, and the code follows them. [`spec/platform.md`](spec/platform.md) says what nfox is, how to use the rules, and in which order it is built. [`spec/api.md`](spec/api.md) is the one to read to write a page.
 
-There is no code to run yet: the first step is the engine and the terminal.
+The engine that plays a page is in `src/engine/`. It knows nothing of the browser nor of the terminal, which come next.
 
 ## Working on it
 
@@ -37,3 +37,4 @@ npm run check    # tests, types and lint, as on each pull request
 - The code is under the [GNU Affero General Public License, version 3](LICENSE) (`AGPL-3.0-only`).
 - The files of `spec/` are under [Creative Commons Attribution 4.0](spec/LICENSE) (`CC-BY-4.0`), except the font, `spec/font.hex`, which is in the public domain (CC0 1.0).
 - The pages that people publish are under CC BY 4.0 too (rule P8).
+- QuickJS, in `vendor/quickjs/`, is under the [MIT licence](vendor/quickjs/LICENSE).
