@@ -176,6 +176,8 @@ export class Play {
     pause() {
         this.save(true);
         this.last = null;
+        // What was computed ahead is over when the page goes on.
+        this.heard = 0;
         this.finger = null;
         this.engine?.up();
         this.release();
@@ -186,7 +188,7 @@ export class Play {
         for (const button of Object.values(BUTTONS)) this.engine?.press(button, false);
     }
 
-    /** @param {Screen} screen */
+    /** @param {Screen} screen What the page has of the screen, without the line of the shell. */
     draw(screen) {
         const now = this.device.now();
         if (this.last !== null) this.elapsed += Math.min(now - this.last, LONGEST_GAP);
@@ -200,7 +202,7 @@ export class Play {
             }
         }
         const { engine } = this;
-        this.view = { columns: screen.columns, rows: screen.rows - 1 };
+        this.view = { columns: screen.columns, rows: screen.rows };
         if (!engine) return;
         const { t } = this;
         if (Math.abs(engine.date - this.device.date()) > 1000) engine.setDate(this.device.date());

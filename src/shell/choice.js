@@ -53,8 +53,10 @@ export class Choice {
         this.scroll = 0;
         /** The line of the first item on screen. */
         this.top = 0;
-        /** @private How many lines the items have. */
+        /** @private How many items there is room for. */
         this.room = 1;
+        /** @private How many lines each item has. */
+        this.step = 1;
     }
 
     /** @param {Item[]} items The same ones, or others: what is chosen stays chosen. */
@@ -76,21 +78,23 @@ export class Choice {
             for (const line of wrap(this.text, width)) screen.write(1, y++, line, TEXT);
         }
         this.top = y + 1;
-        this.room = Math.max(1, screen.rows - 1 - this.top);
+        this.step = screen.step;
+        this.room = Math.max(1, Math.floor((screen.room - this.top) / this.step));
         // The heading above what is chosen comes with it.
         const above = this.items[this.chosen - 1]?.heading ? this.chosen - 1 : this.chosen;
         this.scroll = Math.max(0, Math.min(above, Math.max(this.scroll, this.chosen - this.room + 1), this.items.length - 1));
         for (let i = 0; i < this.room; i++) {
             const item = this.items[this.scroll + i];
+            const y = this.top + i * this.step;
             if (!item) break;
             const detail = item.detail && width >= item.detail.length + 12 ? item.detail : "";
             const label = cut(item.label, width - detail.length - 1);
-            if (item.heading) screen.write(1, this.top + i, label, DIM);
+            if (item.heading) screen.write(1, y, label, DIM);
             else {
                 const chosen = this.scroll + i === this.chosen;
-                if (chosen) screen.write(1, this.top + i, " ".repeat(width), CHOSEN);
-                screen.write(2, this.top + i, label, chosen ? CHOSEN : TEXT);
-                screen.write(1 + width - detail.length, this.top + i, detail, chosen ? CHOSEN : DIM);
+                if (chosen) screen.write(1, y, " ".repeat(width), CHOSEN);
+                screen.write(2, y, label, chosen ? CHOSEN : TEXT);
+                screen.write(1 + width - detail.length, y, detail, chosen ? CHOSEN : DIM);
             }
         }
     }
@@ -119,15 +123,21 @@ export class Choice {
 
     /** @param {number} _x @param {number} y */
     touch(_x, y) {
-        const at = y - this.top + this.scroll;
-        if (y < this.top || y >= this.top + this.room || !this.items[at] || this.items[at].heading) return;
+        const line = Math.floor((y - this.top) / this.step);
+        const at = line + this.scroll;
+        if (line < 0 || line >= this.room || !this.items[at] || this.items[at].heading) return;
         this.chosen = at;
         this.items[at].run?.();
     }
 
-    /** @param {number} lines */
+    /** Moves the list under the finger, by whole items. @param {number} lines @returns {number} The lines that it moved by. */
     wheel(lines) {
-        for (let i = 0; i < Math.abs(lines); i++) this.move(Math.sign(lines));
+        const by = Math.trunc(lines / this.step);
+        const most = Math.max(0, this.items.length - this.room);
+        this.scroll = Math.max(0, Math.min(most, this.scroll + by));
+        while (this.chosen < this.scroll || this.items[this.chosen]?.heading) this.chosen++;
+        while (this.chosen >= this.scroll + this.room || this.items[this.chosen]?.heading) this.chosen--;
+        return by * this.step;
     }
 }
 
@@ -191,5 +201,7 @@ export class Ask {
     }
 
     touch() {}
-    wheel() {}
+    wheel() {
+        return 0;
+    }
 }

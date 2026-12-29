@@ -17,6 +17,14 @@ touch("[ +1 ]", () => { n++ })
 
 The rules come first, and the code follows them. [`spec/platform.md`](spec/platform.md) says what nfox is, how to use the rules, and in which order it is built. [`spec/api.md`](spec/api.md) is the one to read to write a page.
 
+## In a browser
+
+```
+npm start        # shows the site at http://localhost:8000/
+```
+
+The site is made of the files of this repository as they are. Once GitHub Pages is on for the repository, with GitHub Actions as its source, each change of `main` is put online. Pages are kept in the browser, and nfox opens without a network.
+
 ## In a terminal
 
 ```
@@ -34,7 +42,8 @@ Your pages are files in the folder `nfox` of your home. Write them in any editor
 | `spec/` | the rules |
 | `src/engine/` | plays a page. It knows nothing of the browser nor of the terminal |
 | `src/shell/` | what is around a page, the same on the site and in the terminal |
-| `src/terminal/` | the terminal. The site comes next |
+| `src/site/` | the site, that starts at `index.html`. `offline.js` keeps it on the device |
+| `src/terminal/` | the terminal |
 | `pages/` | the examples that come with nfox |
 | `types/` | what editors read to know the names of a page |
 | `vendor/quickjs/` | the engine of JavaScript that runs the code of pages |

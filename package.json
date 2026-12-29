@@ -11,6 +11,7 @@
     "node": ">=24"
   },
   "scripts": {
+    "start": "node src/site/serve.js",
     "test": "node --test",
     "types": "tsc && tsc -p pages/jsconfig.json",
     "lint": "biome check --error-on-warnings",

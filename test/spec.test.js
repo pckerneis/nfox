@@ -70,11 +70,12 @@ test("QuickJS is the one that was chosen, byte for byte", () => {
     assert.equal(createHash("sha256").update(bytes).digest("hex"), "105c3bed22d457e43e3d1c3c1c6959fda62a8fe06f0fc8a985303c3a2be72232");
 });
 
-test("T1: the engine uses nothing of Node nor of the browser", () => {
-    const engine = new URL("../src/engine/", import.meta.url);
-    for (const name of readdirSync(engine)) {
-        const text = readFileSync(new URL(name, engine), "utf8");
-        for (const [, from] of text.matchAll(/^import .* from "(.*)";$/gm)) assert.match(from, /^\.\/\w+\.js$/, name);
+test("T1, E1: the engine and the shell use nothing of Node nor of the browser", () => {
+    const source = new URL("../src/", import.meta.url);
+    for (const name of ["engine", "shell"].flatMap(part => readdirSync(new URL(part, source)).map(file => `${part}/${file}`))) {
+        const text = readFileSync(new URL(name, source), "utf8");
+        for (const [, from] of text.matchAll(/^import .* from "(.*)";$/gm))
+            assert.match(from, name.startsWith("shell") ? /^\.\/\w+\.js$|^\.\.\/engine\/\w+\.js$/ : /^\.\/\w+\.js$/, name);
         assert.doesNotMatch(text.replace(/\/\/.*|\/\*[\s\S]*?\*\//g, ""), /\b(?:process|Buffer|document|window)\b[.[]/, name);
     }
 });

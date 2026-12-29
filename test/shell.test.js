@@ -45,7 +45,7 @@ test("E8: a page is centred, or scrolls when it is too large", () => {
 });
 
 test("E8: a page is enlarged by whole numbers when that leaves little empty", () => {
-    const small = { columns: 40, rows: 24 };
+    const small = { columns: 40, rows: 25 };
     assert.equal(scaleFor(small, { width: 1000, height: 1250 }), 3);
     assert.equal(scaleFor(small, { width: 620, height: 2000 }), 620 / 320);
     assert.equal(scaleFor(small, { width: 200, height: 200 }), 1);
