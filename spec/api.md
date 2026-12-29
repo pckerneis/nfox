@@ -141,7 +141,7 @@ drag("░", (t, x, y) => { trail.push([x, y]) })   // from a ░, notes each cel
 ```
 
 - **N22** The function given to `touch(key, …)` is called when a finger, a mouse or the keyboard presses the key and lets go. It receives the cell touched. An address can be given instead of a function (N24).
-- **N23** A finger is wider than a cell: when it falls beside, the closest key answers, up to 3 columns away, or 1 line and 1 column. It then receives the cell where the key starts. The key `""` answers when no other is that close. One line counts as 1.6 columns, and between two keys as close, the first of the drawing wins.
+- **N23** A finger is wider than a cell: when it falls beside, the closest key answers, up to 3 columns away, or 1 line and 1 column. It then receives the cell where the key starts. The key `""` answers when no other is that close. The distance is in a straight line, where one line counts as 1.6 columns, and between two keys as close, the first of the drawing wins.
 - **N24** When what is given to `touch`, or what its function returns, is a text that starts with `/`, nfox opens the page at that address (P15). Anything else that is returned is ignored.
 - **N25** The function given to `drag(key, …)` receives `(t, x, y, first)`: once when the finger lands on the key, with `first` true, then in each cell it goes over, wherever that is. No cell is skipped: between two places, the finger goes in a straight line. It is exact: N23 does not apply.
 - **N26** A finger that `drag` takes does not scroll the page, and `touch` does not see it.
@@ -152,7 +152,7 @@ drag("░", (t, x, y) => { trail.push([x, y]) })   // from a ░, notes each cel
 every(8000, () => { seconds++ })     // once at the start, then once a second
 ```
 
-- **N27** The function given to `every(n, …)` is called each time `t` passes a multiple of `n`, and receives that multiple as `t`. It is called a first time at once, with the last multiple passed. Fractions of `n` are cut, and a step under 64 counts as 64. Another function with the same `n` takes its place and keeps its rhythm. `every(n, null)` stops it, from the function itself too, and it starts afresh if it is given again. Two things that go at the same rhythm go in the same function.
+- **N27** The function given to `every(n, …)` is called each time `t` passes a multiple of `n`, and receives that multiple as `t`. It is called a first time with the last multiple passed, before the next picture. Fractions of `n` are cut, and a step under 64 counts as 64. Another function with the same `n` takes its place and keeps its rhythm. `every(n, null)` stops it, from the function itself too, and it starts afresh if it is given again. Two things that go at the same rhythm go in the same function.
 - **N28** No step is lost. When the device is late, the missed steps of all of them come one after the other, in the order of time, and at the same time from the smallest `n`. They may take several pictures. So the number of pictures changes nothing.
 
 ## Sound
