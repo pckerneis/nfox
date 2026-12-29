@@ -66,6 +66,9 @@ import { barOf, Screen } from "./screen.js";
 /** A small page, for the size of lists and questions. */
 const SMALL = { columns: 40, rows: 20 };
 
+/** How many pages Escape goes back to, at most. */
+const MAX_HISTORY = 10;
+
 const NOTHING = `/* nfox 1
 
 
@@ -80,7 +83,7 @@ export class Shell {
         this.device = device;
         /** @type {Play | null} */
         this.play = null;
-        /** @private The pages that Escape goes back to. @type {{ source: Source, query: string }[]} */
+        /** @private The pages that Escape goes back to, as they were left. @type {Play[]} */
         this.history = [];
         /** @private @type {(Choice | Ask)[]} */
         this.questions = [];
@@ -148,7 +151,9 @@ export class Shell {
     open(source, query = "") {
         if (this.play) {
             this.play.pause();
-            this.history.push({ source: this.play.source, query: this.play.query });
+            this.history.push(this.play);
+            // Each one keeps an engine.
+            if (this.history.length > MAX_HISTORY) this.history.shift();
         }
         this.questions = [];
         this.message = "";
@@ -208,9 +213,8 @@ export class Shell {
         if (this.questions.length > 0) return this.close();
         this.play?.pause();
         this.play = null;
-        const before = this.history.pop();
-        if (before) this.play = new Play(this.device, before.source, before.query);
-        else this.refresh();
+        this.play = this.history.pop() ?? null;
+        if (!this.play) this.refresh();
     }
 
     /** Closes a question. @private */
@@ -366,10 +370,18 @@ export class Shell {
         const { name } = play.source;
         this.askName("The new name of this page", name, to => {
             play.save(true);
-            if (to !== name) this.device.store.rename(name, to);
+            if (to !== name) {
+                this.device.store.rename(name, to);
+                this.dropFromHistory(name);
+            }
             this.play = null;
             this.openOwn(to, play.query);
         });
+    }
+
+    /** Forgets a page of the device that is no longer there. @param {string} name @private */
+    dropFromHistory(name) {
+        this.history = this.history.filter(({ source }) => source.kind !== "own" || source.name !== name);
     }
 
     /** @private */
@@ -380,8 +392,7 @@ export class Shell {
             this.questions = [];
             this.play = null;
             this.device.store.remove(play.source.name);
-            const { name } = play.source;
-            this.history = this.history.filter(({ source }) => source.kind !== "own" || source.name !== name);
+            this.dropFromHistory(play.source.name);
             this.back();
         });
     }

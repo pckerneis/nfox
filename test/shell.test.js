@@ -102,6 +102,18 @@ test("E11: Tab goes from one text to touch to the next, Enter touches, Escape go
     assert.equal(it.lines[1], "nfox");
 });
 
+test("E11: the page before is as it was left", () => {
+    const text = page("## [go]", 'let n = 0; touch("##", () => { n++ }); show("##", () => n); touch("[go]", "/b")');
+    const it = setUp({ a: text, b: page("b") });
+    it.choose("a");
+    it.touch("0");
+    it.touch("1");
+    it.touch("[go]");
+    assert.match(it.last, /^b /);
+    it.press("Escape");
+    assert.equal(it.lines[9], "2 [go]");
+});
+
 test("E12: the menu opens with M or by touching the last line", () => {
     const it = setUp({ a: page("a", "audio = t => t") });
     it.press("Enter", "m");
@@ -492,4 +504,80 @@ test("the examples that come with nfox run, and are written as nfox writes", () 
         assert.ok(it.shell.play?.engine?.columns === 40, `${name} fits a phone`);
         it.press("Escape");
     }
+});
+
+/** Opens one of the tools that come with nfox. @param {string} name @param {Record<string, string>} [own] */
+const openTool = (name, own) => {
+    const it = setUp(own, { [name]: readFileSync(new URL(`../pages/${name}.js`, import.meta.url), "utf8") });
+    it.device.grid = () => ({ columns: 40, rows: 30 });
+    it.choose(name);
+    it.wait(16);
+    return it;
+};
+/** Accepts what is asked, and gives the page that is kept. @param {ReturnType<typeof setUp>} it @param {string} answer */
+const accept = (it, answer) => {
+    it.wait(16);
+    it.choose(answer);
+    if (answer.startsWith("save")) it.press("Enter");
+    it.wait(16);
+    it.wait(16);
+};
+
+test("E6, O1: a page is drawn with the tool that draws, and its code stays", () => {
+    const text = `/* nfox 1\n  fox\n\n *∕\n*/\ntouch("fox", "/a")\n\n/* ink\n  eee\n*/\n/* paper\n  111\n*/\n`;
+    const it = openTool("draw", { night: text });
+    it.touch("[open]");
+    accept(it, "night");
+    assert.equal(it.lines[2], "*/");
+    it.touch("[save]");
+    accept(it, 'replace "night"');
+    assert.equal(it.pages.get("night")?.text, text, "a page that is only opened does not change");
+    // The first cell of the page is at the top of the screen: 28 lines in 29.
+    it.shell.down(2, 1);
+    it.shell.move(4, 1);
+    it.shell.up(4, 1);
+    it.touch("[text]");
+    it.shell.down(6, 0);
+    it.shell.up(6, 0);
+    it.shell.type("hi\nyou");
+    it.wait(16);
+    it.touch("[save]");
+    accept(it, 'replace "night"');
+    const drawn = `/* nfox 1\n  fox hi\n  ███ you\n *∕\n*/\ntouch("fox", "/a")\n\n/* ink\n  eee\n*/\n/* paper\n  111\n*/\n`;
+    assert.equal(it.pages.get("night")?.text, drawn);
+    it.touch("[undo]");
+    it.touch("[undo]");
+    it.touch("[fill]");
+    it.shell.down(3, 0);
+    it.shell.up(3, 0);
+    it.touch("[undo]");
+    it.touch("[save]");
+    accept(it, 'replace "night"');
+    assert.deepEqual(
+        readPage(it.pages.get("night")?.text ?? "").lines.map(line => line.trimEnd()),
+        ["  fox", "", " */"],
+    );
+});
+
+test("E6, O1: a page is written and played with the tool that writes code", () => {
+    const it = openTool("code");
+    it.touch("hello");
+    it.press("End");
+    it.shell.type(" ♥");
+    it.wait(16);
+    it.touch("[play]");
+    it.wait(16);
+    assert.ok(it.lines.includes("save it first"));
+    it.touch("[save]");
+    accept(it, "save it under a new name");
+    assert.equal(it.pages.get("page")?.text, '/* nfox 1\n\n  hello ♥\n\n*/\nink("hello", 14)\n');
+    it.touch("[play]");
+    it.wait(16);
+    assert.match(it.last, /^page /);
+    it.press("Escape");
+    it.wait(16);
+    assert.match(it.lines.join("\n"), /page {3}line 3 of 7, column 10/);
+    it.touch("[undo]");
+    it.wait(16);
+    assert.equal(it.lines[3], "hello");
 });

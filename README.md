@@ -44,7 +44,7 @@ Your pages are files in the folder `nfox` of your home. Write them in any editor
 | `src/shell/` | what is around a page, the same on the site and in the terminal |
 | `src/site/` | the site, that starts at `index.html`. `offline.js` keeps it on the device |
 | `src/terminal/` | the terminal |
-| `pages/` | the examples that come with nfox |
+| `pages/` | the examples that come with nfox, two tools among them: `draw` and `code` |
 | `types/` | what editors read to know the names of a page |
 | `vendor/quickjs/` | the engine of JavaScript that runs the code of pages |
 

@@ -13,8 +13,10 @@
     [ bells ]   sound, with a finger
     [ steps ]   arrows, and one key
 
-  Then open the menu, and remix it:
-  the copy is yours.
+  And make yours, with two others:
+
+    [ draw ]    its characters
+    [ code ]    what they do
 
   opened ### times on this device
 
@@ -22,7 +24,7 @@
 */
 memory.times = (memory.times ?? 0) + 1
 
-for (const name of ["tide", "tiles", "bells", "steps"]) {
+for (const name of ["tide", "tiles", "bells", "steps", "draw", "code"]) {
     touch(`[ ${name} ]`, `/${name}`)
     ink(`[ ${name} ]`, 15)
 }

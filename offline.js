@@ -9,6 +9,8 @@ const FILES = [
     "vendor/quickjs/quickjs.wasm",
     "pages/index.json",
     "pages/welcome.js",
+    "pages/draw.js",
+    "pages/code.js",
     "pages/tide.js",
     "pages/tiles.js",
     "pages/bells.js",
