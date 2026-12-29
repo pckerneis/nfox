@@ -22,7 +22,7 @@ The shell does as little as possible: it lists pages, plays them, asks the perso
 - **E8** A page has the whole screen, except one line at the bottom, or three on a touch screen, where a finger has to find it. It is never deformed, and is enlarged by whole numbers when that leaves little empty. When it is larger than the screen, it scrolls. When it is too long to be seen whole, it is shown as wide as the screen allows, with 25 lines at once at least.
 - **E9** The last line gives the name of the page, the keys that it uses, and messages: mistakes with their line (J16), keys that are not in the drawing (N11), characters that do not exist (F14).
 - **E10** The four arrows are the cross, X or space is A, and the key left of X is B. Keys go by their place, whatever the layout. On a touch screen, a pad drawn with characters shows the buttons that the page has read, and no other: under the page, or on both sides of it when the screen is wider than high. Several fingers can hold several buttons, and one between two arrows holds both. The last line then says where to touch, and not which keys to press.
-- **E11** Tab goes from one text of `touch` to the next, and Enter touches it. Escape goes back, and so does the browser when it goes back.
+- **E11** Tab goes from one text of `touch` to the next, and Enter touches it. Escape goes back, and so does the browser when it goes back. The page before is as it was left, for the last 10 at least.
 - **E12** A menu, open by the key M or by touching the last line, has what can be done with a page: turn the sound off, start again from `t` = 0, share a link, remix, rename, delete, copy its text, forget its memory (K3). What cannot be undone is asked first.
 
 ## Questions
