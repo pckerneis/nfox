@@ -1,0 +1,11 @@
+# Working on nfox
+
+- `spec/platform.md` has the rules of the platform. Read it before changing what nfox does, and change the rule before the code, in the same pull request.
+- The other files of `spec/` are listed at its top. The same goes for them.
+- The files of `spec/` stand on their own: no history and no struck rule.
+- Each rule that is coded has a test whose name starts with its number.
+- The code is written from the specs, and is not copied from anywhere else.
+- Plain JavaScript modules, no build step. Types go in JSDoc comments, and `npm run types` checks them.
+- `npm test` runs all the tests, with nothing to install.
+- Everything in this repository is in English: code, documents, commits, pull requests.
+- Name nobody in documents. Write "the administrator" or "the author".

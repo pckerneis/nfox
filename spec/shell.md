@@ -1,0 +1,37 @@
+# What is around a page
+
+This file says what the shell does. [`platform.md`](platform.md) says how to use these files.
+
+The shell does as little as possible: it lists pages, plays them, asks the person, and keeps their pages. Everything else is a page (I1), made by the administrator or by anyone.
+
+## One shell
+
+- **E1** The shell is the same on the site and in the terminal: same lists, same questions, same words, same keys.
+- **E2** All that it shows is made of the characters, the font and the colours of [`screen.md`](screen.md), on the same grid as pages. On the site, no button, menu, field or window of the browser is seen.
+- **E3** The shell has no tool to draw, code, mix colours, import or export. Those are tool pages (O1), or the editor of one's choice (T12).
+- **E4** What the shell shows can never be taken for a page, nor the other way round: its last line, or the whole screen for a question, is out of reach of pages.
+
+## The list
+
+- **E5** The shell lists the pages of the device, the last changed first, then the examples that come with nfox.
+- **E6** Examples include at least one tool that draws and one that writes code, so that a page can be made on the site alone.
+- **E7** Without a network, nfox opens, and the pages of the device can be played.
+
+## Playing
+
+- **E8** A page has the whole screen, except one line at the bottom. It is never deformed, and is enlarged by whole numbers when that leaves little empty. When it is larger than the screen, it scrolls.
+- **E9** The last line gives the name of the page, the keys that it uses, and messages: mistakes with their line (J16), keys that are not in the drawing (N11), characters that do not exist (F14).
+- **E10** The four arrows are the cross, X or space is A, and the key left of X is B. Keys go by their place, whatever the layout. On a touch screen, a pad drawn with characters shows the buttons that the page has read, and no other.
+- **E11** Tab goes from one text of `touch` to the next, and Enter touches it. Escape goes back.
+- **E12** A menu, open by a key or by touching the last line, has what can be done with a page: turn the sound off, start again from `t` = 0, share a link, remix, rename, delete, copy its text, forget its memory (K3). What cannot be undone is asked first.
+
+## Questions
+
+- **E13** When a page calls `file.open`, the person picks one page or none. On `file.save`, they see the page to be saved, then replace the one that was opened, make a copy, or refuse.
+- **E14** A question covers the page, which receives nothing meanwhile.
+
+## Sharing
+
+- **E15** A share link (F30, F31) opens the page at once. The page is not kept on the device until the person remixes it.
+- **E16** Making a link warns when it is longer than 2,000 characters, as some apps cut it, and refuses beyond 32,000: the text of the page can be sent instead.
+- **E17** Making a link with a password says that nobody can find a lost password again.

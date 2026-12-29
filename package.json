@@ -1,11 +1,18 @@
 {
   "name": "nfox",
-  "version": "1.0.0",
-  "description": "",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
   "type": "module",
-  "scripts": {
-    "cli": "node src/cli-runtime.js",
-    "test": "node --test --experimental-test-coverage"
+  "engines": {
+    "node": ">=22"
   },
-  "license": "ISC"
+  "scripts": {
+    "test": "node --test",
+    "types": "tsc"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "typescript": "^7.1.2"
+  }
 }
