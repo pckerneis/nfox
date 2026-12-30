@@ -69,9 +69,9 @@ const shell = new Shell({
     module,
     store: openStore(storage ?? nothing, () => Date.now()),
     examples,
-    grid(page, pad) {
+    grid(pad) {
         const ratio = devicePixelRatio;
-        const grid = layOut(page, pad, {
+        const grid = layOut(pad, {
             width: Math.floor(innerWidth * ratio),
             height: Math.floor(innerHeight * ratio),
             seen: Math.floor((visualViewport?.height ?? innerHeight) * ratio),

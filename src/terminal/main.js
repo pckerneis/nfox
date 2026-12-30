@@ -125,7 +125,7 @@ async function run(name) {
         module: quickjs,
         store,
         examples,
-        grid: page => terminal.grid(page),
+        grid: () => terminal.grid(),
         now: () => performance.now(),
         date: () => Date.now(),
         offset: date => -new Date(date).getTimezoneOffset(),

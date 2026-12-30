@@ -140,14 +140,13 @@ export class Terminal {
         return { x: Math.floor(across / (CELL.width * this.scale)), y: Math.floor(down / (CELL.height * this.scale)) };
     }
 
-    /** How many cells the screen has. @param {{ columns: number, rows: number }} page With the line of the shell. */
-    grid(page) {
+    /** How many cells the screen has. */
+    grid() {
         const { columns, rows } = this.output;
         if (!this.hasImages) return { columns, rows };
         const { width, height } = this.space;
-        // Large cells are those of a screen with small pixels.
-        const least = Math.max(1, Math.round(this.cell.height / 24));
-        this.scale = Math.max(1, Math.floor(scaleFor(page, { width, height }, least)));
+        // As large as the characters of the terminal, which the person chose.
+        this.scale = scaleFor(this.cell.height);
         return {
             columns: Math.max(1, Math.floor(width / (CELL.width * this.scale))),
             rows: Math.max(2, Math.floor(height / (CELL.height * this.scale))),
