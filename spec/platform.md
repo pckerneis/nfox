@@ -23,8 +23,9 @@ This file says what the platform must do. The code follows it, never the other w
 
 ## Words
 
-- **Page**: one text, with a drawing, its colours and its code.
-- **Drawing**: the characters at the top of the file of a page. The code changes what is shown, never the drawing.
+- **Page**: one text, with a header, a drawing, its colours and its code.
+- **Header**: the comment at the top of the file of a page. It has the version of nfox, the author and a description.
+- **Drawing**: the characters that a page starts from, in a comment of its file. The code changes what is shown, never the drawing.
 - **Key**: a piece of the drawing, that the code names between quotes to act on it, as in `show("###", 42)`.
 - **Space**: all the pages published by one person, under their username.
 - **Shell**: what is around a page (list, questions, account), on the site or in the terminal. A page cannot see it.
@@ -41,7 +42,7 @@ A cyberspace built by those who live in it: everyone has a space, pages lead to 
 - **I2** A page is written in JavaScript, and gives only characters, 16 colours at a time and sound.
 - **I3** nfox has something cryptic, for the initiated: passwords, hidden doors, locks to crack in the code. The mystery is inside, not at sign-up (A4).
 - **I4** nfox stands on its own. It shares no accounts, database or pages with any other site.
-- **I5** The text of a page is a JavaScript file that any editor understands. The drawing is in a comment at the top, and the maps of its colours are in comments. The site, the terminal, the links and the tools have this one format.
+- **I5** The text of a page is a JavaScript file that any editor understands. What the page says of itself is in a comment at the top. The drawing and the maps of its colours are in comments of their own. The site, the terminal, the links and the tools have this one format.
 
 ## A. Access
 

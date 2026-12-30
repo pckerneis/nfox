@@ -147,14 +147,14 @@ test("T13: one command makes the share link of a page or of a file", async () =>
     const folder = mkdtempSync(join(tmpdir(), "nfox-"));
     try {
         const file = join(folder, "far.js");
-        writeFileSync(file, "/* nfox 1\nfar\n*/\n");
+        writeFileSync(file, "/* nfox 1 */\n/* drawing\nfar\n*/\n");
         /** @param {...string} words */
         const run = (...words) =>
             spawnSync(process.execPath, [new URL("../src/terminal/main.js", import.meta.url).pathname, ...words], {
                 env: { ...process.env, NFOX_HOME: join(folder, "home") },
                 encoding: "utf8",
             });
-        assert.deepEqual(await readLink(run("share", file).stdout.trim()), { name: "far", text: "/* nfox 1\nfar\n*/\n" });
+        assert.deepEqual(await readLink(run("share", file).stdout.trim()), { name: "far", text: "/* nfox 1 */\n/* drawing\nfar\n*/\n" });
         assert.equal((await readLink(run("share", "welcome").stdout.trim()))?.name, "welcome");
         assert.equal(run("share", "nowhere").status, 1);
     } finally {

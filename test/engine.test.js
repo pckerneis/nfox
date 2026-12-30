@@ -73,7 +73,7 @@ test("N2: a page can declare a name for itself, but not replace it", () => {
     ])
         isRefused(`\n${code}`);
     assert.match(mistake("ink = 3")?.message ?? "", /write ink\(/);
-    assert.equal(mistake("\nink = 3")?.line, 5);
+    assert.equal(mistake("\nink = 3")?.line, 6);
     isAccepted('drawing[0][1] = "x"');
     isAccepted("audio = t => t; memory = {}; memory.a = 1; palette[1] = [1, 2, 3]; cursor.speed = 300; file.onOpen = () => {}");
 });
@@ -139,7 +139,7 @@ test("N69: a key that is not a text or a wrong value is a mistake, with its line
         "every(256, 3)",
     ]) {
         const told = mistake(`\n${code}`);
-        assert.equal(told?.line, 5, code);
+        assert.equal(told?.line, 6, code);
     }
 });
 
@@ -700,7 +700,7 @@ test("J10: what waits goes on before the next step", () => {
 test("J11: a mistake after an await stops the page, with its line, where nfox calls it", () => {
     const step = play("a", "every(100, async () => {\nawait 1\nfoo()\n})");
     step.picture(0);
-    assert.equal(step.mistake?.line, 6);
+    assert.equal(step.mistake?.line, 7);
     const touch = play("a", "touch('a', async () => { await 1; foo() })");
     touch.touch(0, 0);
     assert.ok(touch.mistake);
@@ -747,7 +747,7 @@ test("J15: a page that takes too long is stopped", () => {
 });
 
 test("J16: a page with a mistake shows its drawing, or keeps its last picture", () => {
-    const closed = open("/* nfox 1\nab\n*/\nfoo()\n/* ink\n1\n*/");
+    const closed = open("/* nfox 1 */\n/* drawing\nab\n*/\nfoo()\n/* ink\n1\n*/");
     assert.equal(closed.opened, false);
     assert.equal(CHARS[closed.picture(0).chars[0]], "a");
     assert.deepEqual(colours(closed, 2), [1, 7]);

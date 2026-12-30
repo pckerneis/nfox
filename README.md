@@ -3,7 +3,8 @@
 A place to write, play and share pages made of characters. A page is a drawing in the 256 characters of code page 437, and JavaScript that brings it to life, with 16 colours at a time and sound at 8 kHz. It plays the same on the site and in a terminal.
 
 ```js
-/* nfox 1
+/* nfox 1 */
+/* drawing
  score: ###   [ +1 ]
 */
 let n = 41

@@ -1,4 +1,7 @@
 /* nfox 1
+description: walk to the light, and never twice at the same place
+*/
+/* drawing
  ┌────────────────────────────────────┐
  │                                    │
  │                                    │

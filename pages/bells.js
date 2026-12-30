@@ -1,4 +1,7 @@
 /* nfox 1
+description: six strings that ring under a finger
+*/
+/* drawing
 
   bells
 
