@@ -1,4 +1,7 @@
 /* nfox 1
+description: a small tool that draws the characters of a page, and their colours
+*/
+/* drawing
 ········································
 ········································
 ········································
@@ -32,10 +35,10 @@
 // A small tool that draws the characters of a page, and their colours. Its code is left as it is.
 const [WIDE, HIGH] = [40, 20]
 const CHOSEN = 14 + 16 * 1
-const EMPTY = "/* nfox 1\n" + "\n".repeat(23) + "*/\n"
+const EMPTY = "/* nfox 1 */\n/* drawing\n" + "\n".repeat(23) + "*/\n"
 const START = "█▓▒░▄▀▌▐■─│┌┐└┘├┤┬┴┼═║╔╗╚╝•*/\\_ "
 
-let page            // chars, inks and papers, line by line, and the code
+let page            // chars, inks and papers, line by line, and the lines before and after the drawing
 let mode = "pen"
 let [char, front, back] = ["█", 7, 0]
 let [left, top] = [0, 0]     // the first cell of the page that is seen
@@ -46,15 +49,17 @@ let done = []                // what undo takes back, the last one at the end
 let changed = false
 let last = null
 
-// Reading and writing the text of a page. The first lines of maps are cut here: nfox would take them for real ones.
+// Reading and writing the text of a page. The first lines of these comments are cut here: nfox would take them for real ones.
+const DRAWING = "/" + "* drawing"
 const INK = "/" + "* ink"
 const PAPER = "/" + "* paper"
 
 const read = text => {
     const lines = text.replace(/\n$/, "").split("\n")
-    const end = lines.indexOf("*/")
-    if (!/^\/\* nfox 1$/.test(lines[0]) || end < 0) return null
-    const result = { chars: lines.slice(1, end).map(line => Array.from(line.replaceAll("*∕", "*/"))), inks: [], papers: [], code: [] }
+    const start = lines.indexOf(DRAWING)
+    const end = lines.indexOf("*/", start)
+    if (!/^\/\* nfox 1( \*\/)?$/.test(lines[0]) || start < 0 || end < 0) return null
+    const result = { before: lines.slice(0, start), chars: lines.slice(start + 1, end).map(line => Array.from(line.replaceAll("*∕", "*/"))), inks: [], papers: [], code: [] }
     for (let i = end + 1; i < lines.length; i++) {
         const map = lines[i] === INK ? result.inks : lines[i] === PAPER ? result.papers : null
         if (!map) {
@@ -82,7 +87,7 @@ const map = (name, cells, plain) => {
 
 const write = () => {
     const drawing = page.chars.map(line => Array.from(line, one => one ?? " ").join("").replaceAll("*/", "*∕"))
-    return ["/* nfox 1", ...drawing, "*/", ...page.code, ...map(INK, page.inks, 7), ...map(PAPER, page.papers, 0), ""].join("\n")
+    return [...page.before, DRAWING, ...drawing, "*/", ...page.code, ...map(INK, page.inks, 7), ...map(PAPER, page.papers, 0), ""].join("\n")
 }
 
 const open = text => {
@@ -95,6 +100,7 @@ const open = text => {
     ;[left, top, note, done, choosing] = [0, 0, "", [], false]
 }
 open(memory.draft ?? EMPTY)
+if (!page) open(EMPTY)
 
 // The cells
 const width = () => Math.max(WIDE, ...page.chars.map(line => line.length))

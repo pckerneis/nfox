@@ -1,4 +1,7 @@
 /* nfox 1
+description: squares that turn when they are touched
+*/
+/* drawing
 
 
         ####  ####  ####  ####

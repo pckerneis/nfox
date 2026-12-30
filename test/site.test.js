@@ -124,7 +124,7 @@ test("E10: the pad has only the buttons that are read, and two between two arrow
 
 test("E10: fingers hold buttons, one each, and slide from one to the other", () => {
     const code = "const names = ['up', 'left', 'a']; show('##########', () => names.filter(name => button[name]).join())";
-    const it = setUp({ a: `/* nfox 1\n##########\n*/\n${code}` });
+    const it = setUp({ a: `/* nfox 1 */\n/* drawing\n##########\n*/\n${code}` });
     Object.assign(it.device, { touch: true });
     it.choose("a");
     it.wait();
@@ -151,7 +151,7 @@ test("E10: fingers hold buttons, one each, and slide from one to the other", () 
 });
 
 test("E5: a finger moves the list, and a touch opens a page", () => {
-    const it = setUp(Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`page ${i}`, "/* nfox 1\nhello\n*/"])));
+    const it = setUp(Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`page ${i}`, "/* nfox 1 */\n/* drawing\nhello\n*/"])));
     Object.assign(it.device, { touch: true });
     const { shell } = it;
     const before = it.lines[5];

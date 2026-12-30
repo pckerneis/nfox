@@ -1,4 +1,7 @@
 /* nfox 1
+description: where nfox starts
+*/
+/* drawing
 
   n    f    o    x
  ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░

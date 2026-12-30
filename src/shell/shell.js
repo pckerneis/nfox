@@ -69,7 +69,8 @@ const SMALL = { columns: 40, rows: 20 };
 /** How many pages Escape goes back to, at most. */
 const MAX_HISTORY = 10;
 
-const NOTHING = `/* nfox 1
+const NOTHING = `/* nfox 1 */
+/* drawing
 
 
 

@@ -1,4 +1,7 @@
 /* nfox 1
+description: a small tool that writes the text of a page
+*/
+/* drawing
 ········································
 ········································
 ········································
@@ -28,7 +31,7 @@
 */
 // A small tool that writes the text of a page.
 const [WIDE, HIGH] = [40, 22]
-const EMPTY = "/* nfox 1\n\n  hello\n\n*/\nink(\"hello\", 14)\n"
+const EMPTY = "/* nfox 1 */\n/* drawing\n\n  hello\n\n*/\nink(\"hello\", 14)\n"
 
 const field = { text: memory.draft ?? EMPTY, lines: true, caret: memory.caret ?? 0, anchor: memory.caret ?? 0 }
 let lines, starts, colours   // the text line by line, where each line starts, and a colour for each character
@@ -53,13 +56,11 @@ const read = text => {
     starts = [0]
     for (const one of lines) starts.push(starts.at(-1) + one.length + 1)
     colours = new Uint8Array(text.length + 1).fill(7)
-    // The drawing comes first, and keeps its own grey.
-    const from = Math.max(0, text.indexOf("*/"))
     const tokens = /\/\*[^]*?\*\/|\/\/.*|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\[^]|[^`\\])*`|\b\d[\w.]*|\b[a-z]\w*/gi
-    tokens.lastIndex = from
     for (let token; token = tokens.exec(text);) {
         const [found] = token
-        const colour = /^\/[/*]/.test(found) ? 3 : /^["'`]/.test(found) ? 10 : /^\d/.test(found) ? 12 : kinds.get(found)
+        // The drawing keeps its own grey.
+        const colour = /^\/\* drawing\n/.test(found) ? 0 : /^\/[/*]/.test(found) ? 3 : /^["'`]/.test(found) ? 10 : /^\d/.test(found) ? 12 : kinds.get(found)
         if (colour) colours.fill(colour, token.index, token.index + found.length)
     }
 }

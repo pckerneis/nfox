@@ -12,7 +12,7 @@ export const DATE = Date.UTC(2026, 0, 1, 12);
  * @param {string} code
  * @param {Partial<import("../src/engine/engine.js").Start>} [start]
  */
-export const play = (drawing, code, start) => open(`/* nfox 1\n${drawing}\n*/\n${code}`, start);
+export const play = (drawing, code, start) => open(`/* nfox 1 */\n/* drawing\n${drawing}\n*/\n${code}`, start);
 
 /**
  * @param {string} text

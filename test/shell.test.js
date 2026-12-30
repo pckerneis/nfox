@@ -11,7 +11,7 @@ import { Sound } from "../src/shell/sound.js";
 import { setUp } from "./device.js";
 
 /** @param {string} drawing @param {string} [code] */
-const page = (drawing, code = "") => `/* nfox 1\n${drawing}\n*/\n${code}\n`;
+const page = (drawing, code = "") => `/* nfox 1 */\n/* drawing\n${drawing}\n*/\n${code}\n`;
 
 test("E4: the last line is that of the shell, and a question covers the page", () => {
     const it = setUp({ a: page("#".repeat(60).concat("\n").repeat(30)) });
@@ -62,7 +62,7 @@ test("E9: the last line has the name, the keys, and messages", () => {
     assert.match(it.last, /shown as \?: U\+6F22/);
     it.press("Escape");
     it.choose("b");
-    assert.match(it.last, /line 5: ReferenceError/);
+    assert.match(it.last, /line 6: ReferenceError/);
     it.press("Escape");
     it.choose("c");
     assert.match(it.last, /not in the drawing: "zz"/);
@@ -201,13 +201,13 @@ test("E13: a page asks for another one, and the person chooses", () => {
     assert.ok(it.lines.includes("nigh"));
     it.touch("[save]");
     it.wait();
-    assert.ok(it.lines.includes("/* nfox 1"), "the page is shown");
+    assert.ok(it.lines.includes("/* nfox 1 */"), "the page is shown");
     it.choose("do not save");
     assert.equal(it.pages.get("night")?.text, page("n"));
     it.touch("[save]");
     it.wait();
     it.choose('replace "night"');
-    assert.equal(it.pages.get("night")?.text, `/* nfox 1\nn\n*/\n\nx\n`);
+    assert.equal(it.pages.get("night")?.text, `/* nfox 1 */\n/* drawing\nn\n*/\n\nx\n`);
     it.touch("[save]");
     it.wait();
     it.choose("save it under a new name");
@@ -409,7 +409,7 @@ test("T12: a page plays again when its file is saved, and its last good version 
     it.pages.set("a", { text: page("######", "foo("), changed: 6 });
     it.wait(400);
     assert.equal(it.lines[9], "b9600");
-    assert.match(it.last, /line 5: SyntaxError/);
+    assert.match(it.last, /line 6: SyntaxError/);
     it.pages.set("a", { text: page("######", ""), changed: 7 });
     it.wait(400);
     assert.equal(it.lines[9], "######");
@@ -524,7 +524,7 @@ const accept = (it, answer) => {
 };
 
 test("E6, O1: a page is drawn with the tool that draws, and its code stays", () => {
-    const text = `/* nfox 1\n  fox\n\n *∕\n*/\ntouch("fox", "/a")\n\n/* ink\n  eee\n*/\n/* paper\n  111\n*/\n`;
+    const text = `/* nfox 1 */\n/* drawing\n  fox\n\n *∕\n*/\ntouch("fox", "/a")\n\n/* ink\n  eee\n*/\n/* paper\n  111\n*/\n`;
     const it = openTool("draw", { night: text });
     it.touch("[open]");
     accept(it, "night");
@@ -543,7 +543,7 @@ test("E6, O1: a page is drawn with the tool that draws, and its code stays", () 
     it.wait(16);
     it.touch("[save]");
     accept(it, 'replace "night"');
-    const drawn = `/* nfox 1\n  fox hi\n  ███ you\n *∕\n*/\ntouch("fox", "/a")\n\n/* ink\n  eee\n*/\n/* paper\n  111\n*/\n`;
+    const drawn = `/* nfox 1 */\n/* drawing\n  fox hi\n  ███ you\n *∕\n*/\ntouch("fox", "/a")\n\n/* ink\n  eee\n*/\n/* paper\n  111\n*/\n`;
     assert.equal(it.pages.get("night")?.text, drawn);
     it.touch("[undo]");
     it.touch("[undo]");
@@ -559,6 +559,18 @@ test("E6, O1: a page is drawn with the tool that draws, and its code stays", () 
     );
 });
 
+test("F35, F37: the tool that draws keeps the header, and the place of the drawing", () => {
+    const text = "/* nfox 1\nauthor: fox\n*/\nlet a = 1\n/* drawing\nab\n*/\nlet b = 2\n";
+    const it = openTool("draw", { night: text });
+    it.touch("[open]");
+    accept(it, "night");
+    it.shell.down(1, 0);
+    it.shell.up(1, 0);
+    it.touch("[save]");
+    accept(it, 'replace "night"');
+    assert.equal(it.pages.get("night")?.text, text.replace("ab", "a█"));
+});
+
 test("E6, O1: a page is written and played with the tool that writes code", () => {
     const it = openTool("code");
     it.touch("hello");
@@ -570,14 +582,14 @@ test("E6, O1: a page is written and played with the tool that writes code", () =
     assert.ok(it.lines.includes("save it first"));
     it.touch("[save]");
     accept(it, "save it under a new name");
-    assert.equal(it.pages.get("page")?.text, '/* nfox 1\n\n  hello ♥\n\n*/\nink("hello", 14)\n');
+    assert.equal(it.pages.get("page")?.text, '/* nfox 1 */\n/* drawing\n\n  hello ♥\n\n*/\nink("hello", 14)\n');
     it.touch("[play]");
     it.wait(16);
     assert.match(it.last, /^page /);
     it.press("Escape");
     it.wait(16);
-    assert.match(it.lines.join("\n"), /page {3}line 3 of 7, column 10/);
+    assert.match(it.lines.join("\n"), /page {3}line 4 of 8, column 10/);
     it.touch("[undo]");
     it.wait(16);
-    assert.equal(it.lines[3], "hello");
+    assert.equal(it.lines[4], "hello");
 });

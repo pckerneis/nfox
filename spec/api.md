@@ -7,7 +7,8 @@ This file says which names a page has, what they do, and which JavaScript runs. 
 A page is a drawing, and code that brings it to life. The code points at a piece of the drawing by writing it between quotes, and says what to do with it:
 
 ```js
-/* nfox 1
+/* nfox 1 */
+/* drawing
  score: ###   [ +1 ]
 */
 let n = 41
