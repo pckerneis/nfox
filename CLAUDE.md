@@ -2,6 +2,7 @@
 
 - `spec/platform.md` has the rules of the platform. Read it before changing what nfox does, and change the rule before the code, in the same pull request.
 - The other files of `spec/` are listed at its top. The same goes for them.
+- `spec/proposal/` holds drafts that are not coded. Do not write code for one before it is agreed. Its `README.md` says how a draft becomes rules.
 - The files of `spec/` stand on their own: no history and no struck rule.
 - Each rule that is coded has a test whose name starts with its number.
 - The code is written from the specs, and is not copied from anywhere else.
