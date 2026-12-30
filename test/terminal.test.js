@@ -12,6 +12,7 @@ import { CharacterPainter, nearest256 } from "../src/terminal/characters.js";
 import { openFolder } from "../src/terminal/folder.js";
 import { FONT, toPng } from "../src/terminal/images.js";
 import { InputReader } from "../src/terminal/input.js";
+import { Speaker } from "../src/terminal/speaker.js";
 
 /** @param {...string} parts What comes, one after the other. */
 const read = (...parts) => {
@@ -172,4 +173,40 @@ test("T14: editors find the types of a page in the folder, and they have all the
         const names = [...table.matchAll(/^\| (`.*?) \|/gm)].flatMap(([, cell]) => [...cell.matchAll(/`(\w+)`/g)].map(([, name]) => name));
         assert.deepEqual([...types.matchAll(/^declare (?:const|var|function) (\w+)/gm)].map(([, name]) => name).sort(), names.sort());
     });
+});
+
+test("T7, T15 sound that starts late, or starts again, does not make the rest late", async context => {
+    const folder = mkdtempSync(join(tmpdir(), "nfox-"));
+    const heard = join(folder, "heard");
+    const path = process.env.PATH;
+    writeFileSync(join(folder, "paplay"), `#!/bin/sh\nexec /bin/cat > "${heard}"\n`, { mode: 0o755 });
+    process.env.PATH = folder;
+    let now = 0;
+    const speaker = new Speaker(
+        () => {},
+        () => now,
+    );
+    context.after(() => {
+        process.env.PATH = path;
+        speaker.stop();
+        rmSync(folder, { recursive: true });
+    });
+    const block = new Uint8Array(800).fill(255);
+    speaker.play(block);
+    const { program } = speaker;
+    assert.ok(program?.stdin);
+    now = 10_000;
+    // The page starts again five times at once: each time, 100 ms of sound.
+    for (let i = 0; i < 5; i++) speaker.play(block);
+    // Then it plays as usual.
+    for (let i = 0; i < 100; i++) {
+        now += 10;
+        speaker.play(new Uint8Array(80).fill(255));
+    }
+    const done = new Promise(resolve => program.once("close", resolve));
+    program.stdin.end();
+    await done;
+    const milliseconds = readFileSync(heard).length / 2 / 48;
+    // 100 of silence at the start, one second of sound, and at most 100 that wait.
+    assert.ok(milliseconds >= 1100 && milliseconds <= 1200, `${milliseconds} ms were given`);
 });
