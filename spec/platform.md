@@ -7,15 +7,15 @@ This file says what the platform must do. The code follows it, never the other w
 | `platform.md` | I, A, P, O, K, M, Q, S, H, T | what nfox is, and what it lets people do |
 | [`format.md`](format.md) | F | how the text of a page is read and written |
 | [`api.md`](api.md) | N, J | what the code of a page can do |
-| [`search.md`](search.md) | R | how a page looks for others |
 | [`screen.md`](screen.md) | C | characters, font, colours and sound, to the pixel and the byte |
 | [`shell.md`](shell.md) | E | what is around a page: list, questions, keys, links |
+| [`proposal/search.md`](proposal/search.md) | R | how a page looks for others: agreed, not coded yet |
 
 ## How to use it
 
 - A rule is short, and can be checked with a yes or a no. Those of part I are the exception: they say where nfox goes, and the others follow from them.
 - Its number never changes and is never used again. A rule that is dropped is removed: the history of the repository keeps it.
-- All the rules of these files are decided. What is only a draft is in [`proposal/`](proposal/README.md), without numbers: do not write code for it before it is agreed.
+- All the rules of these files are decided. What is not coded yet and has a file of its own is in [`proposal/`](proposal/README.md), agreed or only a draft: do not write code for a draft before it is agreed.
 - To change what the platform does, change the rule first, in the same pull request as the code.
 - Each rule that is coded has at least one test, whose name starts with its number: `Q1: a sixth page in 24 hours is refused`.
 - The examples show what they say: tests run them as they are written here.
@@ -64,7 +64,7 @@ A cyberspace built by those who live in it: everyone has a space, pages lead to 
 - **P7** A link can tell something to the page it opens, as a web address does: `/username/page?key=7`. Anyone can write such an address: it is not a secret.
 - **P8** Every published page can be remixed: its author cannot refuse. Its licence is CC BY 4.0, which the author is told before publishing.
 - **P9** Deleting an account deletes its pages. Their remixes stay, and say that the original was deleted.
-- **P10** A page can look for published pages by criteria. nfox has no list of new pages of its own: lists, galleries and the like are pages, that anyone can make. [`search.md`](search.md) says how.
+- **P10** A page can look for published pages by criteria. nfox has no list of new pages of its own: lists, galleries and the like are pages, that anyone can make. [`proposal/search.md`](proposal/search.md) says how.
 - **P11** An author can give a page up to 5 tags when publishing, and change them later. A tag has 1 to 20 small letters, digits or `-`.
 - **P12** An author can leave a page out of searches. It still opens at its address, for whoever finds the door (I3), and the administrator still finds it.
 - **P13** The name of a page has 1 to 40 characters, without `/`, `#`, `?`, `%`, `\` or `:`. Two pages of a space, or of a device, never have the same name.
