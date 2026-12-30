@@ -41,6 +41,7 @@ Your pages are files in the folder `nfox` of your home. Write them in any editor
 | Folder | |
 | --- | --- |
 | `spec/` | the rules |
+| `spec/proposal/` | drafts of rules, not coded yet |
 | `src/engine/` | plays a page. It knows nothing of the browser nor of the terminal |
 | `src/shell/` | what is around a page, the same on the site and in the terminal |
 | `src/site/` | the site, that starts at `index.html`. `offline.js` keeps it on the device |

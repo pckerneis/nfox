@@ -15,7 +15,7 @@ This file says what the platform must do. The code follows it, never the other w
 
 - A rule is short, and can be checked with a yes or a no. Those of part I are the exception: they say where nfox goes, and the others follow from them.
 - Its number never changes and is never used again. A rule that is dropped is removed: the history of the repository keeps it.
-- A rule marked **[proposed]** is not agreed yet: do not write code for it. All the others are decided.
+- All the rules of these files are decided. What is only a draft is in [`proposal/`](proposal/README.md), without numbers: do not write code for it before it is agreed.
 - To change what the platform does, change the rule first, in the same pull request as the code.
 - Each rule that is coded has at least one test, whose name starts with its number: `Q1: a sixth page in 24 hours is refused`.
 - The examples show what they say: tests run them as they are written here.
