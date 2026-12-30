@@ -22,6 +22,11 @@ const read = (...parts) => {
 /** @param {string} text */
 const keys = text => read(text).flatMap(input => (input.kind === "key" ? [input.key] : []));
 
+/** The clock of a test runs faster than the program: waits until it has read what it was given. @param {Speaker} speaker */
+const isRead = async speaker => {
+    while (speaker.program?.stdin?.writableLength) await new Promise(resolve => setTimeout(resolve, 1));
+};
+
 /** @param {(folder: string) => void} run */
 const inFolder = run => {
     const folder = mkdtempSync(join(tmpdir(), "nfox-"));
@@ -202,6 +207,7 @@ test("T7, T15 sound that starts late, or starts again, does not make the rest la
     for (let i = 0; i < 100; i++) {
         now += 10;
         speaker.play(new Uint8Array(80).fill(255));
+        await isRead(speaker);
     }
     const done = new Promise(resolve => program.once("close", resolve));
     program.stdin.end();
@@ -233,7 +239,7 @@ test("T15 what a program says it has not played yet is made up for", async conte
         for (let i = 0; i < time; i += 10) {
             now += 10;
             speaker.play(new Uint8Array(80).fill(255));
-            await new Promise(setImmediate);
+            await isRead(speaker);
         }
         return speaker.given - before;
     };
