@@ -49,7 +49,7 @@ export function setUp(own = {}, examples = {}) {
             },
         },
         examples: Object.entries(examples).map(([name, text]) => ({ name, text })),
-        grid: (_page, pad) => ({ columns: 60, rows: 20, ...(pad ? { pad: { beside: false, columns: 6, rows: 3 } } : {}) }),
+        grid: pad => ({ columns: 60, rows: 20, ...(pad ? { pad: { beside: false, columns: 6, rows: 3 } } : {}) }),
         now: () => time,
         date: () => DATE + time,
         offset: () => 0,

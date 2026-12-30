@@ -9,7 +9,7 @@ import { kindOfLink, LONG_LINK, MAX_LINK, makeLink, readLink } from "./link.js";
 import { freeName, wrongName } from "./names.js";
 import { Pad } from "./pad.js";
 import { Play } from "./play.js";
-import { barOf, Screen } from "./screen.js";
+import { Screen } from "./screen.js";
 
 /** @import { Button } from "../engine/engine.js" */
 /** @import { Item } from "./choice.js" */
@@ -36,8 +36,7 @@ import { barOf, Screen } from "./screen.js";
  * @property {WebAssembly.Module} module QuickJS.
  * @property {Store} store
  * @property {{ name: string, text: string }[]} examples
- * @property {(page: { columns: number, rows: number }, pad: boolean) => Grid} grid How many cells the screen has for
- *     a page of this size, that has the lines of the shell. With `pad`, there is to be room for buttons.
+ * @property {(pad: boolean) => Grid} grid How many cells the screen has. With `pad`, there is to be room for buttons.
  * @property {boolean} [touch] Whether the person uses fingers.
  * @property {() => number} now A clock that never goes back, in milliseconds.
  * @property {() => number} date
@@ -62,9 +61,6 @@ import { barOf, Screen } from "./screen.js";
  * @property {boolean} [shift]
  * @property {boolean} [ctrl]
  */
-
-/** A small page, for the size of lists and questions. */
-const SMALL = { columns: 40, rows: 20 };
 
 /** How many pages Escape goes back to, at most. */
 const MAX_HISTORY = 10;
@@ -536,9 +532,8 @@ export class Shell {
     frame() {
         const { question } = this;
         const { touch = false } = this.device;
-        const size = (!question && this.play?.engine) || SMALL;
         const used = touch && !question && !this.isTyping ? (this.play?.engine?.buttons() ?? []) : [];
-        const { columns, rows, pad } = this.device.grid({ columns: size.columns, rows: size.rows + barOf(touch) }, used.length > 0);
+        const { columns, rows, pad } = this.device.grid(used.length > 0);
         const screen = new Screen(columns, rows, touch);
         this.area = { x: 0, columns, rows: screen.room };
         this.pad = null;

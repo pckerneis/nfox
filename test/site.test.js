@@ -91,20 +91,22 @@ test("E5: the browser keeps the pages of the person, and what they keep", () => 
     assert.deepEqual([store.has("day"), store.memory("page:day")], [false, null]);
 });
 
-test("E8: the window has whole cells, that can be read on a phone", () => {
+test("E8: only the zoom of the browser changes the size of characters", () => {
     const phone = { width: 1170, height: 1992, seen: 1992, ratio: 3 };
-    assert.deepEqual(layOut({ columns: 40, rows: 24 }, false, phone), { columns: 48, rows: 41, scale: 3 });
-    assert.equal(layOut({ columns: 40, rows: 300 }, false, phone).scale, 3, "a long page is as wide as the screen");
-    assert.equal(layOut({ columns: 80, rows: 25 }, false, phone).columns, 80);
-    assert.ok(Math.abs(layOut({ columns: 300, rows: 25 }, false, phone).scale - 1.8) < 1e-9);
-    // The keyboard of the phone hides lines, and does not change the size.
-    assert.deepEqual(layOut({ columns: 40, rows: 24 }, false, { ...phone, seen: 1000 }), { columns: 48, rows: 20, scale: 3 });
+    assert.deepEqual(layOut(false, phone), { columns: 48, rows: 41, scale: 3 });
+    // Neither buttons nor the keyboard of the phone change it.
+    assert.equal(layOut(true, phone).scale, 3);
+    assert.deepEqual(layOut(false, { ...phone, seen: 1000 }), { columns: 48, rows: 20, scale: 3 });
+    const desk = { width: 1280, height: 800, seen: 800, ratio: 1 };
+    assert.deepEqual(layOut(false, desk), { columns: 160, rows: 50, scale: 1 });
+    assert.deepEqual(layOut(false, { ...desk, width: 640 }), { columns: 80, rows: 50, scale: 1 });
+    assert.deepEqual(layOut(false, { ...desk, ratio: 2 }), { columns: 80, rows: 25, scale: 2 });
 });
 
 test("E10: buttons are under the page, or on both sides of it, and a finger finds them", () => {
-    const high = layOut({ columns: 40, rows: 24 }, true, { width: 1170, height: 1992, seen: 1992, ratio: 3 });
+    const high = layOut(true, { width: 1170, height: 1992, seen: 1992, ratio: 3 });
     assert.deepEqual(high.pad, { beside: false, columns: 6, rows: 3 });
-    const wide = layOut({ columns: 40, rows: 24 }, true, { width: 2250, height: 1020, seen: 1020, ratio: 3 });
+    const wide = layOut(true, { width: 2250, height: 1020, seen: 1020, ratio: 3 });
     assert.ok(wide.pad?.beside && wide.columns - 6 * wide.pad.columns >= 40);
 });
 
