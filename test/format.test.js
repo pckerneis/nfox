@@ -16,7 +16,8 @@ const mistake = text => {
 
 const EXAMPLE = `/* nfox 1
 author: fox
-description: a door to the night
+description: a door to the night.
+  Touch it, and it opens.
 */
 /* drawing
  ▄▄  fox
@@ -40,7 +41,7 @@ test("F1: a byte order mark and carriage returns are ignored", () => {
 
 test("F2: a page is a header, a drawing, code and maps", () => {
     const page = readPage(EXAMPLE);
-    assert.deepEqual(page.header, ["author: fox", "description: a door to the night"]);
+    assert.deepEqual(page.header, ["author: fox", "description: a door to the night.", "  Touch it, and it opens."]);
     assert.deepEqual(page.drawing, [" ▄▄  fox", " ██  [ go ]"]);
     assert.equal(page.code, 'touch("[ go ]", "/night")\n\n');
     assert.deepEqual(page.maps, [
@@ -81,8 +82,11 @@ test("F8: a version that nfox does not know is a mistake, with its line", () => 
 test("F32: a line of the header is a field, or goes on with the one above", () => {
     const text = "/* nfox 1\nAuthor : fox\ndescription: a door:\n  to the night\n\nyear: 2025\nyear: 2026 */ let a";
     const page = readPage(text);
-    assert.deepEqual(page.about, { author: "fox", description: "a door: to the night", year: "2026" });
+    assert.deepEqual(page.about, { author: "fox", description: "a door:\nto the night", year: "2026" });
     assert.equal(page.code, " let a");
+    const long = "/* nfox 1\ndescription:\n  one: 1\n\n\ttwo\n\nauthor: fox\n*/\n/* drawing\n*/\n";
+    assert.deepEqual(readPage(long).about, { description: "one: 1\n\ntwo", author: "fox" });
+    assert.equal(writePage(readPage(long)), long);
     assert.deepEqual(readPage("/* nfox 1\n\n*/").about, {});
 });
 

@@ -7,7 +7,8 @@ This file says how the text of a page is read and written. [`api.md`](api.md) sa
 ```js
 /* nfox 1
 author: fox
-description: a door to the night
+description: a door to the night.
+  Touch it, and it opens.
 */
 /* drawing
  ▄▄  fox
@@ -39,14 +40,14 @@ The first comment says what the page is. The next one is its drawing: a square, 
 - **F6** The number is the version of the rules of a page, those of this file and of `api.md`. It grows when a change of the rules would make a page play in another way. A name added to the rules does not change it.
 - **F7** Without a number, the version is 1. nfox always writes the number.
 - **F8** A version that nfox does not know is a mistake, told with its line, and the page does not run.
-- **F32** The header goes up to the first `*/`. Each of its lines is a field, `name: value`, that starts with its name. A name is made of letters, digits, `-` and `_`, starts with a letter, and its capitals do not matter. A line that starts with a space goes on with the value of the field above, after one space. Blank lines are ignored. When a name comes twice, the last one counts.
+- **F32** The header goes up to the first `*/`. Each of its lines is a field, `name: value`, that starts with its name. A name is made of letters, digits, `-` and `_`, starts with a letter, and its capitals do not matter. A value can run over several lines: those after the first start with a space or a tab. Its line ends are kept, and so are blank lines between two of its lines, but not the spaces around each line. Other blank lines are ignored. When a name comes twice, the last one counts.
 - **F33** Any other line in the header is a mistake, told with its line, and the page does not run.
 - **F34** These fields have a meaning. All are optional. Any other name is allowed: nfox keeps it, and does nothing with it.
 
 | Field | |
 | --- | --- |
 | `author` | who made the page, as they want to be called |
-| `description` | what the page is, in a few words |
+| `description` | what the page is, on one line or more |
 
 - **F35** The header changes nothing in the way a page plays, and the code cannot read it. nfox never fills it nor changes what it says, in a remix either.
 - **F36** What the header says is not checked. Who published a page is told by its address (P1), never by `author`. The name of a page (F2) and its tags (P11) are not in the header: a field `name`, `title` or `tags` has no effect.

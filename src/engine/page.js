@@ -79,15 +79,20 @@ function readHeader(lines, firstLine) {
     /** @type {Map<string, string>} */
     const fields = new Map();
     let name = "";
+    let blank = "";
     lines.forEach((line, i) => {
-        if (line.trim() === "") return;
+        if (line.trim() === "") {
+            blank += "\n";
+            return;
+        }
         const field = FIELD.exec(line);
         if (field) {
             name = field[1].toLowerCase();
             fields.set(name, field[2].trim());
-        } else if (name && /^\s/.test(line)) fields.set(name, `${fields.get(name)} ${line.trim()}`.trim());
+        } else if (name && /^\s/.test(line)) fields.set(name, `${fields.get(name)}\n${blank}${line.trim()}`.trim());
         else
             throw new Mistake('the header has lines such as "author: fox", and the drawing has its own comment, /* drawing', firstLine + i);
+        blank = "";
     });
     const header = lines.map(line => line.trimEnd());
     return { header: fields.size > 0 ? header : [], about: Object.fromEntries(fields) };
