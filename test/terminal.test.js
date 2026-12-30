@@ -210,3 +210,52 @@ test("T7, T15 sound that starts late, or starts again, does not make the rest la
     // 100 of silence at the start, one second of sound, and at most 100 that wait.
     assert.ok(milliseconds >= 1100 && milliseconds <= 1200, `${milliseconds} ms were given`);
 });
+
+test("T15 what a program says it has not played yet is made up for", async context => {
+    const folder = mkdtempSync(join(tmpdir(), "nfox-"));
+    const path = process.env.PATH;
+    for (const name of ["paplay", "aplay", "play", "ffplay"])
+        writeFileSync(join(folder, name), "#!/bin/sh\nexec /bin/cat > /dev/null\n", { mode: 0o755 });
+    process.env.PATH = folder;
+    let now = 0;
+    const speaker = new Speaker(
+        () => {},
+        () => now,
+    );
+    context.after(() => {
+        process.env.PATH = path;
+        speaker.stop();
+        rmSync(folder, { recursive: true });
+    });
+    /** Plays for some time, as pages do. @param {number} time @returns {Promise<number>} What the program was given, in milliseconds. */
+    const playFor = async time => {
+        const before = speaker.given;
+        for (let i = 0; i < time; i += 10) {
+            now += 10;
+            speaker.play(new Uint8Array(80).fill(255));
+            await new Promise(setImmediate);
+        }
+        return speaker.given - before;
+    };
+    /** @param {number} late */
+    const say = late => speaker.hear("ffplay", `   ${((speaker.given - late) / 1000).toFixed(2)} M-A:  0.000 fd=   0\r`);
+
+    // It runs, but the loudspeakers are not open yet.
+    speaker.play(new Uint8Array(80));
+    speaker.hear("ffplay", "    nan M-A:    nan fd=   0\r");
+    assert.equal(await playFor(1000), 0);
+    say(0);
+    assert.equal(await playFor(200), 0);
+    assert.ok((await playFor(1000)) > 800);
+
+    say(150);
+    assert.ok((await playFor(1000)) >= 990);
+    say(1200);
+    assert.equal(await playFor(1100), 0);
+    assert.ok((await playFor(610)) > 500);
+    // It says the same once it has caught up: it is its own delay.
+    say(1200);
+    await playFor(100);
+    say(1200);
+    assert.ok((await playFor(1000)) >= 990);
+});
