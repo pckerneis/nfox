@@ -28,7 +28,7 @@ test("the idea: the first example counts", () => {
 
 test("the examples of the specs that are whole pages run", () => {
     const folder = new URL("../spec/", import.meta.url);
-    const pages = readdirSync(folder)
+    const pages = readdirSync(folder, { recursive: true, encoding: "utf8" })
         .filter(name => name.endsWith(".md"))
         .flatMap(name => [...readFileSync(new URL(name, folder), "utf8").matchAll(/```js\n(\/\* nfox[\s\S]*?)```/g)]);
     assert.ok(pages.length >= 3);

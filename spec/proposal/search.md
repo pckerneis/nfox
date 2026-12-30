@@ -1,6 +1,8 @@
-# How a page looks for others
+# Proposal: how a page looks for others
 
-Rule P10 of [`platform.md`](platform.md) says that a page can look for published pages by criteria, so that anyone can make their own list of new pages, gallery or index. This file says how. It comes with the spaces, and completes [`api.md`](api.md).
+**Agreed, not coded.** [`README.md`](README.md) says how proposals work.
+
+Rule P10 of [`platform.md`](../platform.md) says that a page can look for published pages by criteria, so that anyone can make their own list of new pages, gallery or index. This file says how. It comes with the spaces, and completes [`api.md`](../api.md).
 
 ```js
 /* nfox 1 */

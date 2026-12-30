@@ -8,15 +8,19 @@ import { Script } from "node:vm";
 const folder = new URL("../spec/", import.meta.url);
 /** @param {string} name */
 const read = name => readFileSync(new URL(name, folder), "utf8");
-const names = readdirSync(folder).filter(name => name.endsWith(".md"));
+const names = readdirSync(folder, { recursive: true, encoding: "utf8" })
+    .map(name => name.replaceAll("\\", "/"))
+    .filter(name => name.endsWith(".md"));
 const rules = names.flatMap(name => [...read(name).matchAll(/^- \*\*([A-Z]\d+)\*\* /gm)].map(([, rule]) => ({ name, rule })));
 
 test("a rule has a number of its own, in the file that its letter says", () => {
     /** @type {Map<string, string>} */
     const files = new Map();
-    for (const [, name, letters] of read("platform.md").matchAll(/^\| \[?`(\w+\.md)`.*? \| ([A-Z, ]+) \|/gm))
+    for (const [, name, letters] of read("platform.md").matchAll(/^\| \[?`([\w/]+\.md)`.*? \| ([A-Z, ]+) \|/gm))
         for (const letter of letters.split(", ")) files.set(letter, name);
-    assert.deepEqual([...new Set(files.values())].sort(), [...names].sort());
+    // A draft has no rules yet, and is not in the table.
+    const listed = names.filter(name => !name.startsWith("proposal/") || rules.some(rule => rule.name === name));
+    assert.deepEqual([...new Set(files.values())].sort(), listed.sort());
     assert.equal(new Set(rules.map(({ rule }) => rule)).size, rules.length);
     for (const { name, rule } of rules) assert.equal(name, files.get(rule[0]), rule);
 });
@@ -34,7 +38,8 @@ test("a rule that is named exists", () => {
 
 test("a link leads to a file", () => {
     for (const name of names)
-        for (const [, to] of read(name).matchAll(/\]\(([^)#:]+)\)/g)) assert.ok(existsSync(new URL(to, folder)), `${to}, in ${name}`);
+        for (const [, to] of read(name).matchAll(/\]\(([^)#:]+)\)/g))
+            assert.ok(existsSync(new URL(to, new URL(name, folder))), `${to}, in ${name}`);
 });
 
 test("F3: the examples are valid scripts", () => {

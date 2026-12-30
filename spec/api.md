@@ -54,7 +54,7 @@ The form of a name says what it is for:
 | `keyboard` | object | typing |
 | `memory` | object | what is kept for the next time |
 | `query` | object, read only | what the link says |
-| `pages` | object | looking for other pages: see [`search.md`](search.md) |
+| `pages` | object | looking for other pages: see [`proposal/search.md`](proposal/search.md), not coded yet |
 | `drawing` | list of texts, read only | the drawing, as it is in the file |
 | `chars` | text, read only | the 256 characters |
 
