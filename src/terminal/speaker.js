@@ -6,9 +6,15 @@ import { Sound } from "../shell/sound.js";
 /** @import { ChildProcess } from "node:child_process" */
 
 const RATE = 48000;
-/** Beyond this time, in milliseconds, what waits is cut: sound would come too late (T15). */
-const LONGEST = 100;
-const KEPT = 60;
+/**
+ * What waits to be heard, in milliseconds: silence is added under the least, and beyond the most what comes is cut, or it
+ * would be heard too late (T15). `ffplay` reads and plays larger pieces, and counts what the loudspeakers hold.
+ * @type {Record<string, { least: number, most: number }>}
+ */
+const WAITING = { ffplay: { least: 180, most: 200 } };
+const USUAL = { least: 60, most: 100 };
+/** How often it is looked at, in milliseconds. */
+const LOOK_EVERY = 20;
 /** A program that says something is running. It then has this time to be ready, in milliseconds. */
 const SETTLE = 300;
 /** How long to wait for a program that says nothing, or never says where it is. */
@@ -19,6 +25,11 @@ const TOO_LATE = 350;
 const REST = 500;
 /** Some programs open the loudspeakers only when they are given something. */
 const SILENCE = Buffer.alloc((2 * RATE) / 10);
+/** `ffplay` needs enough to go on until it has said where it is. */
+const MORE_SILENCE = Buffer.alloc((2 * RATE * 4) / 10);
+/** A program that takes nothing for this long, in milliseconds, is started again, this many times. */
+const STUCK = 1000;
+const TRIES = 3;
 /**
  * Programs that play what they are given: whole numbers of 16 bits, one channel.
  * Each one is asked to say something as soon as it runs, and to keep little sound for later.
@@ -44,7 +55,7 @@ const PROGRAMS = [
  */
 const PLACES = {
     play: /In:\S+ (\d+):(\d+):(\d+\.\d+)/g,
-    ffplay: /()()(\d+\.\d+) M-A/g,
+    ffplay: /()()(-?\d+\.\d+) M-A/g,
 };
 
 export class Speaker {
@@ -73,6 +84,14 @@ export class Speaker {
         this.trustAt = 0;
         /** @private How late the program may say it is. */
         this.allowed = TOO_LATE;
+        /** @private What waits to be heard. */
+        this.waiting = USUAL;
+        /** @private Since when the program takes nothing. @type {number | null} */
+        this.stuckAt = null;
+        /** @private How many times the same program was started again. */
+        this.tries = 0;
+        /** @private @type {ReturnType<typeof setInterval> | undefined} */
+        this.timer = undefined;
     }
 
     /** Tries the programs one after the other, until one stays. @private */
@@ -86,6 +105,9 @@ export class Speaker {
             this.start();
         };
         this.program = program;
+        this.waiting = WAITING[name] ?? USUAL;
+        this.stuckAt = null;
+        this.timer ??= setInterval(() => this.look(), LOOK_EVERY).unref();
         this.readyAt = this.now() + PATIENCE;
         this.given = 0;
         this.trustAt = 0;
@@ -96,7 +118,37 @@ export class Speaker {
         program.on("error", lost);
         program.on("exit", lost);
         program.stdin?.on("error", () => {});
-        this.give(SILENCE);
+        this.give(name === "ffplay" ? MORE_SILENCE : SILENCE);
+    }
+
+    /** Whether the program can be given something now. @private */
+    get isOpen() {
+        const input = this.program?.stdin;
+        return input?.writable === true && input.writableLength <= RATE / 5 && this.now() >= this.readyAt;
+    }
+
+    /**
+     * Keeps the program busy, even when no page plays: on macOS, `ffplay` that runs out of sound can stay silent for good.
+     * If that happens all the same, it takes nothing more, and is started again.
+     */
+    look() {
+        const now = this.now();
+        const { program } = this;
+        if (!program) return;
+        if ((program.stdin?.writableLength ?? 0) <= RATE / 5) this.stuckAt = null;
+        else this.stuckAt ??= now;
+        if (this.stuckAt !== null && now - this.stuckAt > STUCK) {
+            if (this.tries++ < TRIES) this.next--;
+            this.program = null;
+            program.kill();
+            return this.start();
+        }
+        const missing = this.waiting.least - (this.endsAt - now);
+        if (!this.isOpen || missing <= 0) return;
+        this.endsAt = Math.max(now, this.endsAt);
+        const samples = Math.round(((now + this.waiting.least - this.endsAt) * RATE) / 1000);
+        this.endsAt += (samples * 1000) / RATE;
+        this.give(Buffer.alloc(2 * samples));
     }
 
     /** @param {Buffer} data @private */
@@ -112,10 +164,16 @@ export class Speaker {
     hear(name, said) {
         const now = this.now();
         const place = PLACES[name] && [...said.matchAll(PLACES[name])].at(-1);
-        if (place || name !== "ffplay") this.readyAt = Math.min(this.readyAt, now + SETTLE);
-        if (!place || now < this.readyAt || now < this.trustAt) return;
-        const played = 1000 * (3600 * Number(place[1]) + 60 * Number(place[2]) + Number(place[3]));
+        const played = place ? 1000 * (3600 * Number(place[1]) + 60 * Number(place[2]) + Number(place[3])) : 0;
         const late = this.given - played;
+        if (name === "ffplay" && place && now < this.readyAt) {
+            // The loudspeakers are open, and what it was given is running out.
+            this.readyAt = now;
+            this.endsAt = now + Math.max(0, late);
+            return;
+        }
+        if (name !== "ffplay") this.readyAt = Math.min(this.readyAt, now + SETTLE);
+        if (!place || now < this.readyAt || now < this.trustAt) return;
         const again = this.trustAt > 0 && now < this.trustAt + REST;
         // Still late once it has caught up: it always is, and cutting more would only make holes.
         if (again && late > this.allowed) this.allowed = late + TOO_LATE;
@@ -133,15 +191,15 @@ export class Speaker {
     play(bytes) {
         if (this.next === 0) this.start();
         const samples = this.sound.convert(bytes);
-        const input = this.program?.stdin;
         const now = this.now();
-        if (!input?.writable || input.writableLength > RATE / 5 || now < this.readyAt) return;
+        if (!this.isOpen) return;
+        const { least, most } = this.waiting;
         const start = Math.max(now, this.endsAt);
         const waiting = start - now + (samples.length * 1000) / RATE;
-        const cut = waiting > LONGEST ? Math.min(samples.length, Math.ceil(((waiting - KEPT) * RATE) / 1000)) : 0;
+        const cut = waiting > most ? Math.min(samples.length, Math.ceil(((waiting - least) * RATE) / 1000)) : 0;
         const kept = samples.subarray(cut);
         // With nothing ahead, the next late picture would leave a hole.
-        const before = start === now ? Math.max(0, Math.round((KEPT * RATE) / 1000) - kept.length) : 0;
+        const before = start === now ? Math.max(0, Math.round((least * RATE) / 1000) - kept.length) : 0;
         this.endsAt = start + ((before + kept.length) * 1000) / RATE;
         const data = Buffer.alloc(2 * (before + kept.length));
         for (let i = 0; i < kept.length; i++) data.writeInt16LE(Math.round(kept[i] * 32767), 2 * (before + i));
@@ -151,6 +209,8 @@ export class Speaker {
     stop() {
         const { program } = this;
         this.program = null;
+        clearInterval(this.timer);
+        this.timer = undefined;
         program?.kill();
     }
 }
