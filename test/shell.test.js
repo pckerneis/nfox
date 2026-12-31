@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { CHARS } from "../src/engine/characters.js";
 import { readPage } from "../src/engine/page.js";
 import { edit } from "../src/shell/edit.js";
 import { scaleFor } from "../src/shell/fit.js";
@@ -16,6 +17,8 @@ const page = (drawing, code = "") => `/* nfox 1 */\n/* drawing\n${drawing}\n*/\n
 test("E4: the last line is that of the shell, and a question covers the page", () => {
     const it = setUp({ a: page("#".repeat(60).concat("\n").repeat(30)) });
     it.press("Enter");
+    it.wait();
+    it.wait(1000);
     assert.equal(it.lines[18], "#".repeat(60));
     assert.match(it.last, /^a /);
     it.press("m");
@@ -60,18 +63,99 @@ test("E18: lists and questions are 60 columns wide at most, in the middle", () =
 
 test("E8: a page is centred, or scrolls when it is too large", () => {
     const it = setUp({ large: page(Array.from({ length: 50 }, (_, i) => `line ${i}`).join("\n")), small: page("x") });
+    /** A line, without the bar. @param {number} y */
+    const line = y => it.lines[y].replace(/ +[░█]$/, "");
     it.press("Enter");
     assert.equal(it.lines[9], "x");
     it.press("Escape", "ArrowDown", "Enter");
-    assert.equal(it.lines[0], "line 0");
+    assert.equal(line(0), "line 0");
     it.shell.wheel(0, 5);
-    assert.equal(it.lines[0], "line 5");
+    assert.equal(line(0), "line 5");
     it.shell.down(5, 10);
     it.shell.move(5, 7);
     it.shell.up(5, 7);
-    assert.equal(it.lines[0], "line 8");
+    assert.equal(line(0), "line 8");
     it.shell.wheel(0, 500);
-    assert.equal(it.lines[18], "line 49");
+    assert.equal(line(18), "line 49");
+});
+
+/** The last column of the screen, without the line of the shell. @param {ReturnType<typeof setUp>} it */
+const bar = it => {
+    const screen = it.shell.frame();
+    return Array.from({ length: screen.room }, (_, y) => CHARS[screen.chars[(y + 1) * screen.columns - 1]]).join("");
+};
+const long = page(Array.from({ length: 57 }, (_, i) => `line ${i}`).join("\n"));
+
+test("E22: a bar says which part of a page is shown", () => {
+    const it = setUp({ long, small: page("x") });
+    it.press("Enter");
+    assert.equal(bar(it).trim(), "", "a page that fits has no bar");
+    it.press("Escape", "ArrowDown", "Enter");
+    assert.equal(bar(it), "█".repeat(6) + "░".repeat(13));
+    it.shell.wheel(0, 1);
+    assert.equal(bar(it), `░${"█".repeat(6)}${"░".repeat(12)}`, "it leaves the top at once");
+    it.shell.wheel(0, 36);
+    assert.equal(bar(it), `${"░".repeat(12)}${"█".repeat(6)}░`, "one line is still under");
+    it.shell.wheel(0, 1);
+    it.wait(5000);
+    assert.equal(bar(it), "░".repeat(13) + "█".repeat(6));
+});
+
+test("E22: the mouse drags the bar of a page, and a finger the page", () => {
+    const it = setUp({ long });
+    it.press("Enter");
+    it.shell.wheel(0, 1);
+    it.wait();
+    it.shell.down(59, 3);
+    it.shell.move(58, 3);
+    assert.equal(it.lines[0].split(" ")[1], "1", "taking it moves nothing");
+    it.shell.move(40, 30);
+    assert.match(it.lines[0], /^line 38 /);
+    it.shell.move(40, 0);
+    it.shell.up(40, 0);
+    assert.match(it.lines[0], /^line 0 /);
+    it.shell.move(40, 10);
+    assert.match(it.lines[0], /^line 0 /, "it is let go");
+    it.shell.down(59, 16);
+    it.shell.up(59, 16);
+    assert.match(it.lines[0], /^line 38 /, "beside the full part, it comes there");
+    it.device.touch = true;
+    it.wait();
+    it.shell.down(59, 5);
+    it.shell.move(59, 9);
+    it.shell.up(59, 9);
+    assert.match(it.lines[0], /^line 34 /);
+});
+
+test("E22: over a page that uses the last column, the bar stays one second", () => {
+    const wide = `${"#".repeat(60)}\n`.repeat(40);
+    const it = setUp({ wide: page(wide, 'touch("#", () => { palette[1] = [1, 2, 3]; });') });
+    it.press("Enter");
+    assert.match(bar(it), /^█+░+$/);
+    it.wait(1000);
+    assert.equal(bar(it), "#".repeat(19));
+    it.shell.wheel(0, 3);
+    assert.match(bar(it), /^░█+░+$/);
+    it.shell.down(59, 15);
+    it.shell.up(59, 15);
+    assert.match(bar(it), /^░█+░+$/, "what is touched is the page");
+    it.wait(1000);
+    assert.equal(bar(it), "#".repeat(19));
+});
+
+test("E22: a list that is too high has a bar, that the mouse drags", () => {
+    const it = setUp(Object.fromEntries(Array.from({ length: 50 }, (_, i) => [`page ${i}`, page("x")])));
+    const before = bar(it);
+    assert.match(before, /^ +█+░+$/);
+    const top = before.indexOf("█");
+    it.shell.down(59, top);
+    it.shell.move(59, 18);
+    it.shell.up(59, 18);
+    assert.match(bar(it), /^ +░+█+$/);
+    assert.ok(it.shell.isHome, "nothing is chosen");
+    assert.ok(it.lines.some(line => line.startsWith("page 0 ")));
+    it.press("Home");
+    assert.equal(bar(it), before);
 });
 
 test("E8: characters are enlarged by a whole number, that no page changes", () => {
