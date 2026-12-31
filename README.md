@@ -66,7 +66,15 @@ This makes a page of an XBIN file, drawn in an editor such as Moebius or PabloDr
 nfox site --title "My site" pages site
 ```
 
-This makes, in the folder `site`, a site of the pages of the folder `pages`. It opens on the page named `home`, and needs nothing but a host of files, such as GitHub Pages. When both folders are `pages` and `.`, the pages are used where they are: run the command again only after a page is added, renamed or removed, or nfox itself changes.
+This makes, in the folder `site`, a site of the pages of the folder `pages`. It opens on the page named `home`, and needs nothing but a host of files, such as GitHub Pages. When both folders are `pages` and `.`, the pages are used where they are: run the command again only after a page is added, renamed or removed, a setting changes, or nfox itself does.
+
+Settings are kept in a file `site.json`, in the folder of the pages:
+
+```json
+{ "title": "My site", "fontSize": 24 }
+```
+
+The options `--title` and `--font-size` do the same for one time, and win over the file. `fontSize` is the height of characters, 16 when it is not there. Any whole number from 16 to 64 will do, but the font is only enlarged by whole numbers of pixels of the screen: 24 gives 32 on a screen of ordinary density, and 24 on one twice as dense. Phones keep the usual size when larger characters would leave less than 60 columns.
 
 ## The code
 

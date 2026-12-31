@@ -50,6 +50,8 @@ nfox share --password <page>  the same, with a password
 nfox import <file.xb>         makes a page of a drawing in XBIN, and keeps it with yours
 nfox site <folder> <site>     makes a site of a folder of pages, that opens on the page "home"
 nfox site --title <text> …    the same, with a title
+nfox site --font-size <n> …   the same, with larger characters: 16 is the usual size, 64 the most
+                              both can be kept in site.json, next to the pages
 
 Your pages are files in ${folder}. Write them in any editor: a page that is
 open plays again as soon as its file is saved. For another folder, add
@@ -154,13 +156,20 @@ function visit(address) {
 
 /** @param {string[]} words */
 function site(words) {
-    const at = words.indexOf("--title");
-    const title = at < 0 ? undefined : words.splice(at, 2)[1];
+    /** Takes an option out of the words. @param {string} name */
+    const take = name => {
+        const at = words.indexOf(name);
+        if (at < 0) return undefined;
+        const [, value] = words.splice(at, 2);
+        return value || stop(`say what follows ${name}`);
+    };
+    const title = take("--title");
+    const size = take("--font-size");
     const [from, to, ...others] = words;
-    if (!from || !to || others.length > 0 || (at >= 0 && !title)) stop("say which pages and where: nfox site <folder> <site>");
+    if (!from || !to || others.length > 0) stop("say which pages and where: nfox site <folder> <site>");
     try {
-        const made = makeSite(from, to, title);
-        process.stdout.write(`${to} has ${made.join(", ")}\n`);
+        const { names, ...used } = makeSite(from, to, { title, fontSize: size === undefined ? undefined : Number(size) });
+        process.stdout.write(`${to} has ${names.join(", ")}\ntitle: ${used.title}\nfont size: ${used.fontSize}\n`);
     } catch (error) {
         stop(/** @type {Error} */ (error).message);
     }

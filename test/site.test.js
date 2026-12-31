@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
+import { sizeFor } from "../src/shell/fit.js";
 import { Pad } from "../src/shell/pad.js";
 import { Screen } from "../src/shell/screen.js";
 import { changed, drawLines } from "../src/site/pixels.js";
@@ -101,6 +102,20 @@ test("E8: only the zoom of the browser changes the size of characters", () => {
     assert.deepEqual(layOut(false, desk), { columns: 160, rows: 50, scale: 1 });
     assert.deepEqual(layOut(false, { ...desk, width: 640 }), { columns: 80, rows: 50, scale: 1 });
     assert.deepEqual(layOut(false, { ...desk, ratio: 2 }), { columns: 80, rows: 25, scale: 2 });
+});
+
+test("E21: the author of a site chooses the size of characters, that a small screen lowers", () => {
+    assert.deepEqual(
+        [16, 24, 32, 100].map(size => sizeFor(size, 1080)),
+        [16, 24, 32, 36],
+    );
+    assert.equal(sizeFor(100, 4000), 64);
+    assert.equal(sizeFor(32, 390), 16);
+    assert.equal(sizeFor(32, 720), 24);
+    const desk = { width: 1280, height: 800, seen: 800, ratio: 1, size: 32 };
+    assert.deepEqual(layOut(false, desk), { columns: 80, rows: 25, scale: 2 });
+    assert.equal(layOut(false, { ...desk, ratio: 2 }).scale, 4);
+    assert.equal(layOut(false, { ...desk, ratio: 2, size: 24 }).scale, 3);
 });
 
 test("E10: buttons are under the page, or on both sides of it, and a finger finds them", () => {

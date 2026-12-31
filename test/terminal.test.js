@@ -182,12 +182,16 @@ test("T16: one command makes a site of a folder of pages", () => {
         writeFileSync(join(pages, "far.js"), text);
         assert.throws(() => makeSite(pages, folder), /home/);
         writeFileSync(join(pages, "home.js"), text);
-        assert.deepEqual(makeSite(pages, folder, "Fox & co"), ["home", "far"]);
+        assert.deepEqual(makeSite(pages, folder, { title: "Fox & co" }), { names: ["home", "far"], title: "Fox & co", fontSize: 16 });
         const index = readFileSync(join(folder, "index.html"), "utf8");
         for (const part of ["<title>Fox &#38; co</title>", 'content="a &#60;den&#62;"', '<meta name="nfox-home" content="home">'])
             assert.ok(index.includes(part), part);
         assert.equal(readFileSync(join(pages, "home.js"), "utf8"), text);
         assert.deepEqual(JSON.parse(readFileSync(join(pages, "index.json"), "utf8")), ["home", "far"]);
+        assert.ok(index.includes('<meta name="nfox-font-size" content="16">'));
+        makeSite(pages, folder, { fontSize: 32 });
+        assert.ok(readFileSync(join(folder, "index.html"), "utf8").includes('<meta name="nfox-font-size" content="32">'));
+        for (const size of [8, 24.5, 65, Number.NaN]) assert.throws(() => makeSite(pages, folder, { fontSize: size }), /from 16 to 64/);
         // All that the browser is told to keep is there, and no example.
         const [, list] = /const FILES = (\[[\s\S]*?\]);/.exec(readFileSync(join(folder, "offline.js"), "utf8")) ?? [];
         const files = /** @type {string[]} */ (JSON.parse(list.replace(/,\s*\]/, "]")));
@@ -198,6 +202,24 @@ test("T16: one command makes a site of a folder of pages", () => {
         for (const file of files) assert.ok(existsSync(join(folder, file)), file);
         writeFileSync(join(pages, "wrong.js"), "/* nfox 1");
         assert.throws(() => makeSite(pages, folder), /wrong\.js/);
+    });
+});
+
+test("T16: a site keeps its settings next to its pages, and the command wins over them", () => {
+    inFolder(folder => {
+        const to = join(folder, "site");
+        writeFileSync(join(folder, "home.js"), "/* nfox 1 */\n/* drawing\nfar\n*/\n");
+        const settings = join(folder, "site.json");
+        writeFileSync(settings, '{ "title": "Den", "fontSize": 24 }');
+        assert.deepEqual(makeSite(folder, to), { names: ["home"], title: "Den", fontSize: 24 });
+        const index = readFileSync(join(to, "index.html"), "utf8");
+        assert.ok(index.includes("<title>Den</title>") && index.includes('<meta name="nfox-font-size" content="24">'));
+        assert.deepEqual(makeSite(folder, to, { fontSize: 32 }), { names: ["home"], title: "Den", fontSize: 32 });
+        for (const wrong of ["{", "[]", "null", '{ "fontsize": 24 }', '{ "fontSize": "24" }', '{ "title": 1 }']) {
+            writeFileSync(settings, wrong);
+            assert.throws(() => makeSite(folder, join(folder, "none")), /site\.json/, wrong);
+        }
+        assert.ok(!existsSync(join(folder, "none")));
     });
 });
 
