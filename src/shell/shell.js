@@ -700,7 +700,10 @@ class Preview extends Choice {
     draw(screen) {
         super.draw(screen);
         const top = this.top + this.items.length * screen.step + 1;
-        const lines = this.source.split("\n");
-        for (let i = 0; i < screen.room - top; i++) if (lines[i] !== undefined) screen.write(2, top + i, lines[i].replaceAll("\t", " "), 8);
+        const lines = this.source.split("\n").slice(0, Math.max(0, screen.room - top));
+        // Under the list, or further left when it is too wide for that.
+        const widest = Math.max(0, ...lines.map(line => [...line].length));
+        const left = Math.max(2, Math.min(this.left + 1, screen.columns - widest - 1));
+        for (const [i, line] of lines.entries()) screen.write(left, top + i, line.replaceAll("\t", " "), 8);
     }
 }

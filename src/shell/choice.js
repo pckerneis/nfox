@@ -19,6 +19,15 @@ export const CHOSEN = 0x70;
  * @property {() => void} [run]
  */
 
+/** How many columns lists and questions have, at most (E18). */
+const WIDTH = 60;
+
+/** Where lists and questions go: in the middle, with at least one column free on each side. @param {Screen} screen */
+export function column({ columns }) {
+    const width = Math.min(WIDTH, columns - 2);
+    return { left: Math.floor((columns - width) / 2), width };
+}
+
 /** @param {string} text @param {number} width */
 export const cut = (text, width) => ([...text].length > width ? `${[...text].slice(0, Math.max(0, width - 1)).join("")}»` : text);
 
@@ -53,6 +62,9 @@ export class Choice {
         this.scroll = 0;
         /** The line of the first item on screen. */
         this.top = 0;
+        /** The first column of the list, and how many it has. */
+        this.left = 0;
+        this.width = 0;
         /** @private How many items there is room for. */
         this.room = 1;
         /** @private How many lines each item has. */
@@ -70,12 +82,14 @@ export class Choice {
 
     /** @param {Screen} screen */
     draw(screen) {
-        const width = screen.columns - 2;
+        const { left, width } = column(screen);
+        this.left = left;
+        this.width = width;
         let y = 1;
-        for (const line of wrap(this.title, width)) screen.write(1, y++, line, TITLE);
+        for (const line of wrap(this.title, width)) screen.write(left, y++, line, TITLE);
         if (this.text !== "") {
             y++;
-            for (const line of wrap(this.text, width)) screen.write(1, y++, line, TEXT);
+            for (const line of wrap(this.text, width)) screen.write(left, y++, line, TEXT);
         }
         this.top = y + 1;
         this.step = screen.step;
@@ -89,12 +103,12 @@ export class Choice {
             if (!item) break;
             const detail = item.detail && width >= item.detail.length + 12 ? item.detail : "";
             const label = cut(item.label, width - detail.length - 1);
-            if (item.heading) screen.write(1, y, label, DIM);
+            if (item.heading) screen.write(left, y, label, DIM);
             else {
                 const chosen = this.scroll + i === this.chosen;
-                if (chosen) screen.write(1, y, " ".repeat(width), CHOSEN);
-                screen.write(2, y, label, chosen ? CHOSEN : TEXT);
-                screen.write(1 + width - detail.length, y, detail, chosen ? CHOSEN : DIM);
+                if (chosen) screen.write(left, y, " ".repeat(width), CHOSEN);
+                screen.write(left + 1, y, label, chosen ? CHOSEN : TEXT);
+                screen.write(left + width - detail.length, y, detail, chosen ? CHOSEN : DIM);
             }
         }
     }
@@ -121,8 +135,10 @@ export class Choice {
     /** @param {string} _text */
     type(_text) {}
 
-    /** @param {number} _x @param {number} y */
-    touch(_x, y) {
+    /** @param {number} x @param {number} y */
+    touch(x, y) {
+        // The column on each side counts: a finger is not precise.
+        if (x < this.left - 1 || x > this.left + this.width) return;
         const line = Math.floor((y - this.top) / this.step);
         const at = line + this.scroll;
         if (line < 0 || line >= this.room || !this.items[at] || this.items[at].heading) return;
@@ -163,22 +179,22 @@ export class Ask {
 
     /** @param {Screen} screen */
     draw(screen) {
-        const width = screen.columns - 2;
+        const { left, width } = column(screen);
         let y = 1;
-        for (const line of wrap(this.title, width)) screen.write(1, y++, line, TITLE);
+        for (const line of wrap(this.title, width)) screen.write(left, y++, line, TITLE);
         if (this.note) {
             y++;
-            for (const line of wrap(this.note, width)) screen.write(1, y++, line, TEXT);
+            for (const line of wrap(this.note, width)) screen.write(left, y++, line, TEXT);
         }
         y++;
         const { text, caret, anchor } = this.state;
         const shown = this.secret ? "*".repeat(text.length) : text;
         const start = Math.max(0, caret - width + 1);
-        screen.write(1, y, shown.slice(start, start + width).padEnd(width), 0x17);
+        screen.write(left, y, shown.slice(start, start + width).padEnd(width), 0x17);
         const first = Math.min(caret, anchor);
         const length = Math.abs(caret - anchor) || 1;
-        screen.invert(1 + Math.max(0, first - start), y, Math.min(length, width));
-        for (const line of wrap(this.wrong, width)) screen.write(1, ++y + 1, line, 12);
+        screen.invert(left + Math.max(0, first - start), y, Math.min(length, width));
+        for (const line of wrap(this.wrong, width)) screen.write(left, ++y + 1, line, 12);
     }
 
     /** @param {Key} key */

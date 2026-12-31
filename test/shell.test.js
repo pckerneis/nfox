@@ -28,6 +28,29 @@ test("E5: the list has the pages of the device, the last changed first, then the
     assert.deepEqual(lines, ["nfox", "on this device", "recent", "old", "examples", "first", "↑↓ choose"]);
 });
 
+test("E18: lists and questions are 60 columns wide at most, in the middle", () => {
+    const it = setUp({ a: page("x") });
+    /** @param {number} columns */
+    const chosen = columns => {
+        it.device.grid = () => ({ columns, rows: 20 });
+        const { papers, room } = it.shell.frame();
+        const lit = [...papers.subarray(0, room * columns)].flatMap((paper, cell) => (paper === 0 ? [] : [cell % columns]));
+        return [lit[0], lit.length];
+    };
+    assert.deepEqual(chosen(240), [90, 60]);
+    assert.deepEqual(chosen(62), [1, 60]);
+    assert.deepEqual(chosen(40), [1, 38]);
+    chosen(240);
+    it.shell.down(20, 4);
+    it.shell.up(20, 4);
+    assert.ok(it.shell.isHome, "a touch beside the list chooses nothing");
+    it.shell.down(100, 4);
+    it.shell.up(100, 4);
+    assert.ok(!it.shell.isHome);
+    it.press("m");
+    assert.deepEqual(chosen(240), [90, 60]);
+});
+
 test("E8: a page is centred, or scrolls when it is too large", () => {
     const it = setUp({ large: page(Array.from({ length: 50 }, (_, i) => `line ${i}`).join("\n")), small: page("x") });
     it.press("Enter");
