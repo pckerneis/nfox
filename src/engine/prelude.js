@@ -13,6 +13,7 @@
  * @property {number} t
  * @property {Record<string, string>} query
  * @property {string} memory What was kept, as JSON.
+ * @property {{ name: string | null, text: string | null }} file The page that was handed to it before.
  */
 
 /**
@@ -590,7 +591,7 @@ export function prelude(json, shared) {
     /** @type {Function | null} */
     let onOpen = null;
     /** @type {{ name: string | null, text: string | null }} */
-    const given = { name: null, text: null };
+    const given = setup.file;
     /** @param {NonNullable<typeof demand>} asked */
     const ask = asked => {
         if (now - lastGesture > 8000) return;

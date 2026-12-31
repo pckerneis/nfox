@@ -496,6 +496,11 @@ test("N43: file.name and file.text are null before, then the page that was given
     engine.give("night", "saved", false);
     engine.picture(0);
     assert.deepEqual(kept(engine), { before: [null, null], now: ["night", "saved"] });
+    const next = play("a", "memory.first = [file.name, file.text]; file.onOpen = () => { memory.opened = true }", {
+        file: { name: "night", text: "saved" },
+    });
+    next.picture(0);
+    assert.deepEqual(kept(next), { first: ["night", "saved"] });
 });
 
 /** @param {string} field @param {string} [more] */

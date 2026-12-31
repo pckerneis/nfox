@@ -246,6 +246,59 @@ test("E13: a page asks for another one, and the person chooses", () => {
     assert.ok(it.lines.includes("nigh"));
 });
 
+test("E13: a page can replace another one than the one that was opened, and it is asked twice", () => {
+    const it = setUp({ night: page("n"), day: page("d") }, { tool: page("[save]", `touch("[save]", () => file.save("new"))`) });
+    it.choose("tool");
+    it.touch("[save]");
+    it.wait();
+    it.choose("replace another page");
+    it.choose("night");
+    it.choose("no, go back");
+    assert.equal(it.pages.get("night")?.text, page("n"));
+    it.choose("night");
+    it.choose("yes, replace it");
+    assert.match(it.pages.get("night")?.text ?? "", /new/);
+    assert.equal(it.pages.get("day")?.text, page("d"));
+    it.touch("[save]");
+    it.wait();
+    it.choose('replace "night"');
+    assert.match(it.last, /"night" is saved/);
+});
+
+test("O3, K3: a tool has the page that it was handed the next times too, until it forgets", () => {
+    const tool = page("[open]\n#####", 'touch("[open]", () => file.open()); const { name } = file; show("#####", () => name ?? "none")');
+    const it = setUp({ night: page("n"), tool }, { day: page("d") });
+    const again = () => {
+        it.press("Escape");
+        it.choose("tool");
+        return it.lines.find(line => /^(none|night)$/.test(line));
+    };
+    it.choose("tool");
+    it.touch("[open]");
+    it.wait();
+    it.choose("night");
+    assert.equal(again(), "night");
+    it.press("m");
+    it.choose("make it forget");
+    it.choose("yes");
+    assert.equal(again(), "none");
+    it.touch("[open]");
+    it.wait();
+    it.choose("night");
+    assert.equal(again(), "night");
+    it.touch("[open]");
+    it.wait();
+    it.choose("day");
+    assert.equal(again(), "none", "an example is not a page of the device");
+    it.touch("[open]");
+    it.wait();
+    it.choose("night");
+    it.press("m");
+    it.choose("delete");
+    it.choose("yes");
+    assert.deepEqual([...it.kept.keys()], []);
+});
+
 test("E14: a page receives nothing while a question covers it", () => {
     const it = setUp({ a: page("#####", "show('#####', t => t); every(256, () => { memory.a = button.a })") });
     it.press("Enter");
@@ -662,3 +715,50 @@ test("E6, O1: a page is written and played with the tool that writes code", () =
     it.wait(16);
     assert.equal(it.lines[4], "hello");
 });
+
+for (const name of ["code", "draw"])
+    test(`E13, N43: the tool ${name} goes on with the page of the last time, and saves it in its place`, () => {
+        const text = "/* nfox 1 */\n/* drawing\nabc\n*/\n";
+        const it = openTool(name, { night: text });
+        const again = () => {
+            it.press("Escape", "Escape");
+            it.choose(name);
+            it.wait(16);
+            it.wait(16);
+        };
+        const change = () => {
+            if (name === "code") {
+                it.touch("abc");
+                it.shell.type("█");
+            } else {
+                it.shell.down(0, 0);
+                it.shell.up(0, 0);
+            }
+            it.wait(600);
+        };
+        it.touch("[open]");
+        accept(it, "night");
+        again();
+        assert.match(it.lines.join("\n"), /night {3}/);
+        // Without a change of its own, the tool shows the page as it is now.
+        it.device.store.write("night", text.replace("abc", "abcd"));
+        again();
+        assert.match(it.lines.join("\n"), /abcd/);
+        change();
+        const changed = it.lines.find(line => /█.*bcd/.test(line));
+        assert.ok(changed);
+        again();
+        assert.ok(it.lines.includes(changed), "what was not saved is still there");
+        assert.doesNotMatch(it.lines.join("\n"), /changed since/);
+        it.touch("[save]");
+        accept(it, 'replace "night"');
+        assert.deepEqual([...it.pages.keys()], ["night"]);
+        assert.match(it.pages.get("night")?.text ?? "", /█/);
+        again();
+        change();
+        // Another tool changes the page meanwhile.
+        it.device.store.write("night", text);
+        again();
+        assert.match(it.lines.join("\n"), /the page changed since/);
+        assert.match(it.lines.join("\n"), /█/);
+    });
