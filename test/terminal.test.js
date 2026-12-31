@@ -312,8 +312,7 @@ test("T15 what a program says it has not played yet is made up for", async conte
     speaker.hear("ffplay", "    nan M-A:    nan fd=   0\r");
     assert.equal(await playFor(1000), 0);
     say(0);
-    assert.equal(await playFor(200), 0);
-    assert.ok((await playFor(1000)) > 800);
+    assert.ok((await playFor(1000)) >= 990);
 
     say(150);
     assert.ok((await playFor(1000)) >= 990);
@@ -325,4 +324,43 @@ test("T15 what a program says it has not played yet is made up for", async conte
     await playFor(100);
     say(1200);
     assert.ok((await playFor(1000)) >= 990);
+});
+
+test("T7 a program is never left without sound, and starts again when it takes nothing more", async context => {
+    const folder = mkdtempSync(join(tmpdir(), "nfox-"));
+    const path = process.env.PATH;
+    for (const name of ["paplay", "aplay", "play"]) writeFileSync(join(folder, name), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+    // It reads about two seconds of sound, then nothing more.
+    writeFileSync(join(folder, "ffplay"), "#!/bin/sh\n/usr/bin/head -c 200000 > /dev/null\nexec /bin/sleep 60\n", { mode: 0o755 });
+    process.env.PATH = folder;
+    let now = 0;
+    const speaker = new Speaker(
+        () => {},
+        () => now,
+    );
+    context.after(() => {
+        process.env.PATH = path;
+        speaker.stop();
+        rmSync(folder, { recursive: true });
+    });
+    speaker.play(new Uint8Array(80));
+    while (!speaker.program?.spawnargs.includes("-nodisp")) await new Promise(resolve => setTimeout(resolve, 5));
+    const { program, given } = speaker;
+    // The loudspeakers open: from then on, no page plays, and silence follows.
+    speaker.hear("ffplay", `  ${(given / 1000 - 0.1).toFixed(2)} M-A:  0.000 fd=   0\r`);
+    for (let i = 0; i < 50; i++) {
+        now += 20;
+        speaker.look();
+        await isRead(speaker);
+    }
+    assert.ok(speaker.given - given >= 1000, `${speaker.given - given} ms were given`);
+
+    // What it does not read piles up, then another one takes its place.
+    for (let i = 0; i < 1000 && speaker.program === program; i++) {
+        now += 20;
+        speaker.look();
+        if (i % 50 === 0) await new Promise(resolve => setTimeout(resolve, 1));
+    }
+    assert.notEqual(speaker.program, program);
+    assert.ok(speaker.program?.spawnargs.includes("-nodisp"));
 });
