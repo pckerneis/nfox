@@ -43,7 +43,9 @@ import { Screen } from "./screen.js";
  * @property {(date: number) => number} offset
  * @property {() => number} seed
  * @property {(text: string) => Promise<boolean>} copy
+ * @property {(address: string) => Promise<boolean>} visit Opens a web address in the browser, and says whether it could (E18).
  * @property {(bytes: Uint8Array) => void} play Sound, one block after the other.
+ * @property {string} [home] The page that a site of one's own opens on (E19), among the examples.
  * @property {string[]} notes What this device cannot do (T10).
  * @property {(() => void) | null} quit
  *
@@ -105,6 +107,19 @@ export class Shell {
         return this.question === this.list;
     }
 
+    /** Whether nothing was opened yet: going back from there leaves nfox. */
+    get isStart() {
+        const { source } = this.play ?? {};
+        const atHome = source?.kind === "example" && source.name === this.device.home;
+        return this.isHome || (atHome && this.history.length === 0 && this.questions.length === 0);
+    }
+
+    /** Opens the page that a site starts on, if it has one (E19). */
+    start() {
+        const home = this.device.examples.find(({ name }) => name === this.device.home);
+        if (home) this.open(this.example(home));
+    }
+
     /** @private */
     refresh() {
         const own = this.device.store.list().sort((a, b) => b.changed - a.changed || (a.name < b.name ? -1 : 1));
@@ -113,7 +128,7 @@ export class Shell {
         if (own.length > 0) items.push({ label: "on this device", heading: true });
         for (const { name, changed } of own)
             items.push({ label: name, detail: new Date(changed).toISOString().slice(0, 10), run: () => this.openOwn(name) });
-        items.push({ label: "examples", heading: true });
+        items.push({ label: this.device.home ? "on this site" : "examples", heading: true });
         for (const example of this.device.examples) items.push({ label: example.name, run: () => this.open(this.example(example)) });
         this.list.replace(items);
     }
@@ -458,10 +473,37 @@ export class Shell {
         for (const request of play?.requests.splice(0) ?? []) {
             if (!play || this.play !== play) return;
             if (request.kind === "go") this.go(request.address);
+            else if (request.kind === "web") this.leadOut(play, request.address);
             else if (request.kind === "notice") play.message = request.message;
             else if (request.kind === "open") this.choosePage(play);
             else this.savePage(play, request.text);
         }
+    }
+
+    /** A page leads out of nfox (E18). @param {Play} play @param {string} address @private */
+    leadOut(play, address) {
+        const back = () => this.close();
+        const copy = {
+            label: "copy its address",
+            run: () => {
+                this.device.copy(address).then(done => {
+                    this.message = done ? "the address is copied" : "this device does not let nfox copy";
+                }, this.failed);
+            },
+        };
+        const visit = () => {
+            this.device.visit(address).then(done => {
+                if (done || this.play !== play || this.questions.length > 0) return;
+                this.ask(new Choice("This device cannot open this address", [copy, { label: "go on", run: back }], back, address));
+            }, this.failed);
+        };
+        if (play.source.kind === "example") return visit();
+        const go = () => {
+            this.close();
+            visit();
+        };
+        const items = [{ label: "stay here", run: back }, { label: "go there", run: go }, copy];
+        this.ask(new Choice(`"${play.source.name}" leads out of nfox, to this address`, items, back, address));
     }
 
     /** A page asks for another one (E13). @param {Play} play @private */

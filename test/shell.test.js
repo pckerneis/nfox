@@ -227,6 +227,48 @@ test("E14: a page receives nothing while a question covers it", () => {
     assert.equal(it.lines[9], before);
 });
 
+test("E18: the person sees where a page leads, and goes there, copies it or stays", async () => {
+    const out = page("[x]", 'touch("[x]", "https://fox.example/den")');
+    const it = setUp({ a: out }, { b: out });
+    it.choose("a");
+    it.touch("[x]");
+    assert.ok(it.lines.includes("https://fox.example/den"));
+    it.press("Enter");
+    assert.ok(it.lines.some(line => line.includes("[x]")));
+    it.touch("[x]");
+    it.choose("copy its address");
+    await it.settle();
+    assert.deepEqual([it.copied, it.visited], [["https://fox.example/den"], []]);
+    it.choose("go there");
+    assert.deepEqual(it.visited, ["https://fox.example/den"]);
+    assert.ok(it.lines.some(line => line.includes("[x]")));
+});
+
+test("E18: a page that comes with nfox leads out at once, and a device that cannot go there says so", async () => {
+    const it = setUp({}, { b: page("[x]", 'touch("[x]", "https://fox.example/den")') });
+    it.choose("b");
+    it.touch("[x]");
+    assert.deepEqual(it.visited, ["https://fox.example/den"]);
+    await it.settle();
+    assert.ok(it.lines.some(line => line.includes("[x]")));
+    it.device.visit = async () => false;
+    it.touch("[x]");
+    await it.settle();
+    assert.equal(it.lines[1], "This device cannot open this address");
+    assert.ok(it.lines.includes("https://fox.example/den"));
+});
+
+test("E19: a site of one's own opens on its page home, then Escape leads to its list", () => {
+    const it = setUp({}, { home: page("[x]", 'touch("[x]", "/b")'), b: page("far") });
+    it.device.home = "home";
+    it.shell.start();
+    assert.equal(it.shell.isStart, true);
+    it.touch("[x]");
+    assert.equal(it.shell.isStart, false);
+    it.press("Escape", "Escape");
+    assert.ok(it.lines.includes("on this site"));
+});
+
 test("E15: a share link opens the page, which is not kept", async () => {
     const it = setUp();
     await it.shell.openLink(await makeLink({ name: "far", text: page("hello") }));

@@ -65,6 +65,9 @@ const nothing = {
     clear: () => passing.clear(),
 };
 
+/** A site made by `nfox site` opens on a page of its own (E19). */
+const home = document.querySelector("meta[name=nfox-home]")?.getAttribute("content") ?? undefined;
+
 const shell = new Shell({
     module,
     store: openStore(storage ?? nothing, () => Date.now()),
@@ -92,7 +95,13 @@ const shell = new Shell({
             () => true,
             () => false,
         ),
+    async visit(address) {
+        // With "noopener", a browser does not say whether it opened.
+        window.open(address, "_blank", "noopener,noreferrer");
+        return true;
+    },
     play: bytes => speaker.play(bytes),
+    home,
     notes: storage ? [] : ["this browser keeps nothing: your pages will be lost"],
     quit: null,
 });
@@ -106,7 +115,7 @@ const typing = new Typing(
 /** After what the person did: the keyboard of a phone comes and goes, and the browser knows where to go back. */
 const after = () => {
     typing.set(shell.isTyping);
-    if (!shell.isHome && history.state !== "in") history.pushState("in", "");
+    if (!shell.isStart && history.state !== "in") history.pushState("in", "");
 };
 
 /** @param {PointerEvent | WheelEvent} event */
@@ -197,7 +206,7 @@ document.addEventListener("visibilitychange", () => {
     if (document.hidden) shell.leave();
 });
 addEventListener("popstate", () => {
-    if (shell.isHome) return;
+    if (shell.isStart) return;
     shell.back();
     after();
 });
@@ -238,6 +247,7 @@ const frame = () => {
     if (location.hash !== "" && shell.isHome && shell.message === "") history.replaceState(history.state, "", location.pathname);
 };
 
+shell.start();
 await openLink();
 frame();
 // Without a network, nfox opens all the same (E7).

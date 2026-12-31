@@ -276,6 +276,26 @@ test("N24: an address opens a page, given or returned", () => {
     ]);
 });
 
+test("N24, P16, Q11: an address that starts with https:// leads out, once it is one", () => {
+    const long = `https://fox.example/${"a".repeat(480)}`;
+    const engine = play(
+        "a  b      c      d      e      f",
+        `touch("a", "https://Fox.example/a b"); touch("b", () => "https://fоx.example"); touch("c", () => "http://fox.example")
+        touch("d", "https://"); touch("e", "https://bank.example@fox.example/"); touch("f", "${long}x")`,
+    );
+    for (const x of [0, 3, 10]) engine.touch(x, 0);
+    assert.deepEqual(engine.requests.splice(0), [
+        { kind: "web", address: "https://fox.example/a%20b" },
+        { kind: "web", address: "https://xn--fx-fmc.example/" },
+    ]);
+    for (const x of [17, 24, 31]) engine.touch(x, 0);
+    assert.deepEqual(
+        engine.requests.map(({ kind }) => kind),
+        ["notice", "notice", "notice"],
+    );
+    assert.match(play("a", 'touch("a", "http://fox.example")').mistake?.message ?? "", /starts with \/ or https:\/\//);
+});
+
 test("N25: drag is called where the finger lands, then in each cell that it goes over", () => {
     const engine = play("a", 'memory.log = []; drag("a", (t, x, y, first) => { memory.log.push([x, y, first]) })\ncursor.screen(40, 9)');
     assert.equal(engine.down(0, 0), true);

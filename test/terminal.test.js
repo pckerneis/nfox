@@ -1,7 +1,7 @@
 // The terminal (part T of spec/platform.md).
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -12,6 +12,7 @@ import { CharacterPainter, nearest256 } from "../src/terminal/characters.js";
 import { openFolder } from "../src/terminal/folder.js";
 import { FONT, toPng } from "../src/terminal/images.js";
 import { InputReader } from "../src/terminal/input.js";
+import { makeSite } from "../src/terminal/site.js";
 import { Speaker } from "../src/terminal/speaker.js";
 
 /** @param {...string} parts What comes, one after the other. */
@@ -166,6 +167,33 @@ test("T13: one command makes the share link of a page or of a file", async () =>
     } finally {
         rmSync(folder, { recursive: true });
     }
+});
+
+test("T16: one command makes a site of a folder of pages", () => {
+    inFolder(folder => {
+        const pages = join(folder, "pages");
+        const text = "/* nfox 1\ndescription: a <den>\n*/\n/* drawing\nfar\n*/\n";
+        mkdirSync(pages);
+        writeFileSync(join(pages, "far.js"), text);
+        assert.throws(() => makeSite(pages, folder), /home/);
+        writeFileSync(join(pages, "home.js"), text);
+        assert.deepEqual(makeSite(pages, folder, "Fox & co"), ["home", "far"]);
+        const index = readFileSync(join(folder, "index.html"), "utf8");
+        for (const part of ["<title>Fox &#38; co</title>", 'content="a &#60;den&#62;"', '<meta name="nfox-home" content="home">'])
+            assert.ok(index.includes(part), part);
+        assert.equal(readFileSync(join(pages, "home.js"), "utf8"), text);
+        assert.deepEqual(JSON.parse(readFileSync(join(pages, "index.json"), "utf8")), ["home", "far"]);
+        // All that the browser is told to keep is there, and no example.
+        const [, list] = /const FILES = (\[[\s\S]*?\]);/.exec(readFileSync(join(folder, "offline.js"), "utf8")) ?? [];
+        const files = /** @type {string[]} */ (JSON.parse(list.replace(/,\s*\]/, "]")));
+        assert.deepEqual(
+            files.filter(file => /^pages\/.*js$/.test(file)),
+            ["pages/home.js", "pages/far.js"],
+        );
+        for (const file of files) assert.ok(existsSync(join(folder, file)), file);
+        writeFileSync(join(pages, "wrong.js"), "/* nfox 1");
+        assert.throws(() => makeSite(pages, folder), /wrong\.js/);
+    });
 });
 
 test("T14: editors find the types of a page in the folder, and they have all the names", () => {

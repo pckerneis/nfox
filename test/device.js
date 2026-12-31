@@ -13,6 +13,8 @@ export function setUp(own = {}, examples = {}) {
     const kept = new Map();
     /** @type {string[]} */
     const copied = [];
+    /** @type {string[]} */
+    const visited = [];
     /** @type {number[]} */
     const heard = [];
     let time = 0;
@@ -58,6 +60,10 @@ export function setUp(own = {}, examples = {}) {
             copied.push(text);
             return true;
         },
+        async visit(address) {
+            visited.push(address);
+            return true;
+        },
         play: bytes => heard.push(...bytes),
         notes: [],
         quit: null,
@@ -69,6 +75,7 @@ export function setUp(own = {}, examples = {}) {
         pages,
         kept,
         copied,
+        visited,
         heard,
         /** Lets time go, with a picture at the end. @param {number} [ms] */
         wait(ms = 0) {

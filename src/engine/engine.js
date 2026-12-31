@@ -1,7 +1,7 @@
 // Plays a page: runs its code in QuickJS, and gives its pictures, its sound, and what it asks for.
 // It knows nothing of the browser nor of the terminal: both call it in the same way (T1, T4).
 
-import { MAX_QUERY, readAddress, readQuery } from "./address.js";
+import { MAX_QUERY, MAX_WEB, readAddress, readQuery, readWeb } from "./address.js";
 import { CHARS, codeOf, toCharacters } from "./characters.js";
 import { VGA } from "./colours.js";
 import { Mistake } from "./mistake.js";
@@ -53,6 +53,7 @@ const MAX_FIELD = 100000;
 
 /**
  * @typedef {{ kind: "go", address: string }
+ *     | { kind: "web", address: string }
  *     | { kind: "open" }
  *     | { kind: "save", text: string }
  *     | { kind: "notice", message: string }} Request What a page asks of the shell, or what the person has to be told.
@@ -330,6 +331,12 @@ export class Engine {
     go(json) {
         if (json === "") return;
         const address = JSON.parse(json);
+        if (!address.startsWith("/")) {
+            const web = readWeb(address);
+            if (web) this.requests.push({ kind: "web", address: web });
+            else this.requests.push({ kind: "notice", message: `not a web address of ${MAX_WEB} characters at most: ${address}` });
+            return;
+        }
         const parts = readAddress(address);
         if (parts && parts.query.length > MAX_QUERY)
             this.requests.push({ kind: "notice", message: `this link says more than ${MAX_QUERY} characters: it does not open` });

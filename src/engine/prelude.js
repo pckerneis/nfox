@@ -309,11 +309,14 @@ export function prelude(json, shared) {
     /** @param {string} name @param {any} value */
     const needsFunction = (name, value) => mistake(`${name} takes a function, not ${kind(value)}`);
 
+    /** @param {string} text */
+    const isAddress = text => text.startsWith("/") || text.startsWith("https://");
+
     const show = forKeys("show", shown, checkShown);
     const ink = forKeys("ink", inked, checkColour);
     const touch = forKeys("touch", touched, value => {
         if (typeof value !== "string") mistake(`touch takes a function or an address, not ${kind(value)}`);
-        if (!value.startsWith("/")) mistake(`an address starts with /: ${stringify(value)}`);
+        if (!isAddress(value)) mistake(`an address starts with / or https://: ${stringify(value)}`);
     });
     const drag = forKeys("drag", dragged, value => needsFunction("drag", value));
 
@@ -859,10 +862,10 @@ export function prelude(json, shared) {
 
     // Gestures
 
-    /** @param {unknown} result What a touch gave: an address opens a page (N24). */
+    /** @param {unknown} result What a touch gave: an address opens (N24). */
     const address = result => {
         watch(result);
-        return typeof result === "string" && result.startsWith("/") ? stringify(result) : "";
+        return typeof result === "string" && isAddress(result) ? stringify(result) : "";
     };
     /** @param {() => unknown} run Something that can open the keyboard. */
     const typing = run => {
