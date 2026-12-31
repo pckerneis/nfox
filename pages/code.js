@@ -33,16 +33,27 @@ description: a small tool that writes the text of a page
 const [WIDE, HIGH] = [40, 22]
 const EMPTY = "/* nfox 1 */\n/* drawing\n\n  hello\n\n*/\nink(\"hello\", 14)\n"
 
-const field = { text: memory.draft ?? EMPTY, lines: true, caret: memory.caret ?? 0, anchor: memory.caret ?? 0 }
+// A number that changes when the text does: it tells whether another tool changed the page meanwhile
+const sum = text => {
+    let n = 0
+    for (let i = 0; i < text.length; i++) n = (n * 31 + text.charCodeAt(i)) | 0
+    return n
+}
+
+// The page that was open the last time is given again. What was not saved comes back, if it was about this page.
+const draft = file.text === null || (memory.of === file.name && !memory.same) ? memory.draft : undefined
+const field = { text: draft ?? file.text ?? EMPTY, lines: true }
+field.caret = field.anchor = Math.min(memory.caret ?? 0, field.text.length)
 let lines, starts, colours   // the text line by line, where each line starts, and a colour for each character
 let seen = null              // the text that these three are about
 let [left, top] = [0, 0]     // the first character that is seen
 let [line, column] = [0, 0]  // where the caret is
 let caret = -1
-let note = ""
+let saved = file.text        // the text of the file, as nfox gave it last
+let base = draft !== undefined ? memory.base : saved === null ? undefined : sum(saved)   // the one that the changes started from
+let note = draft !== undefined && saved !== null && base !== sum(saved) ? "the page changed since: open it again" : ""
 let past = []                // what undo gives back, the last one at the end
 let noted = -1e9
-let saved = null             // the text of the file, as nfox gave it last
 
 const names = "show ink touch drag every palette cursor audio button file pages keyboard memory query drawing chars"
 const words = "const let var function return if else for while do of in new null true false undefined await async break continue switch case default throw try catch"
@@ -67,6 +78,16 @@ const read = text => {
 
 const clamp = (value, least, most) => Math.max(least, Math.min(most, value))
 
+// The text is still there the next time, when it is not too long to be kept
+const keep = () => {
+    memory.draft = JSON.stringify(field.text).length < 15000 ? field.text : undefined
+    memory.caret = field.caret
+    memory.of = file.name
+    memory.same = field.text === saved
+    memory.base = base
+}
+every(4000, keep)
+
 // Before each picture: what was typed since the last one
 every(64, t => {
     if (file.text !== saved) {
@@ -77,6 +98,8 @@ every(64, t => {
         field.caret = field.anchor = place < 0 ? Math.min(caret, saved.length) : place + column
         read(saved)
         ;[caret, note] = [-1, ""]
+        base = sum(saved)
+        keep()
     }
     if (field.text !== seen) {
         if (seen !== null && t - noted > 8000) {
@@ -132,7 +155,9 @@ const change = text => {
 touch("[open]", () => { file.open() })
 file.onOpen = () => {
     saved = file.text
+    base = sum(saved)
     change(saved)
+    keep()
 }
 touch("[save]", () => { file.save(field.text) })
 touch("[new]", () => change(EMPTY))
@@ -150,9 +175,3 @@ touch("[undo]", () => {
 touch("↑", () => { top = Math.max(0, top - HIGH + 2) })
 touch("↓", () => { top = Math.max(0, Math.min(lines.length - 2, top + HIGH - 2)) })
 for (const name of ["[open]", "[save]", "[new]", "[play]", "[undo]", "↑", "↓"]) ink(name, 15)
-
-// The text is still there the next time, when it is not too long to be kept
-every(4000, () => {
-    if (memory.draft !== field.text) memory.draft = JSON.stringify(field.text).length < 15000 ? field.text : undefined
-    memory.caret = memory.draft === undefined ? 0 : field.caret
-})

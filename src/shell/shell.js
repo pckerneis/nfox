@@ -2,13 +2,11 @@
 // terminal give it a device, tell it what the person does, and draw the screen that it gives.
 
 import { readAddress } from "../engine/address.js";
-import { Mistake } from "../engine/mistake.js";
-import { readPage, writePage } from "../engine/page.js";
 import { Ask, CHOSEN, Choice, cut } from "./choice.js";
 import { kindOfLink, LONG_LINK, MAX_LINK, makeLink, readLink } from "./link.js";
 import { freeName, wrongName } from "./names.js";
 import { Pad } from "./pad.js";
-import { Play } from "./play.js";
+import { handedTo, Play, tidy } from "./play.js";
 import { Screen } from "./screen.js";
 
 /** @import { Button } from "../engine/engine.js" */
@@ -363,14 +361,7 @@ export class Shell {
 
     /** Writes a page of the device. @param {string} name @param {string} text @private */
     keep(name, text) {
-        let written = text;
-        try {
-            written = writePage(readPage(text));
-        } catch (error) {
-            // A page with a mistake is kept as it is, to be corrected.
-            if (!(error instanceof Mistake)) throw error;
-        }
-        const done = this.device.store.write(name, written);
+        const done = this.device.store.write(name, tidy(text));
         if (!done) this.message = "this device has no more room";
         return done;
     }
@@ -383,7 +374,11 @@ export class Shell {
         this.askName("The new name of this page", name, to => {
             play.save(true);
             if (to !== name) {
-                this.device.store.rename(name, to);
+                const { store } = this.device;
+                const handed = store.memory(handedTo(`page:${name}`));
+                store.rename(name, to);
+                store.remember(handedTo(`page:${name}`), null);
+                store.remember(handedTo(`page:${to}`), handed);
                 this.dropFromHistory(name);
             }
             this.play = null;
@@ -404,6 +399,7 @@ export class Shell {
             this.questions = [];
             this.play = null;
             this.device.store.remove(play.source.name);
+            this.device.store.remember(handedTo(play.source.memory), null);
             this.dropFromHistory(play.source.name);
             this.back();
         });
@@ -508,32 +504,25 @@ export class Shell {
 
     /** A page asks for another one (E13). @param {Play} play @private */
     choosePage(play) {
-        /** @param {string} name @param {string} text */
-        const give = (name, text) => {
+        /** @param {string} name @param {string} text @param {boolean} own */
+        const give = (name, text, own) => {
             this.close();
-            try {
-                play.given = name;
-                play.engine?.give(name, writePage(readPage(text)), true);
-            } catch (error) {
-                if (!(error instanceof Mistake)) throw error;
-                // A tool may be there to correct it: it receives the text as it is.
-                play.engine?.give(name, text, true);
-            }
+            play.hand(name, text, { own, chosen: true });
         };
         const back = () => this.close();
         /** @type {Item[]} */
         const items = [{ label: "none", run: back }];
         const own = this.device.store.list().sort((a, b) => b.changed - a.changed);
         if (own.length > 0) items.push({ label: "on this device", heading: true });
-        for (const { name } of own) items.push({ label: name, run: () => give(name, this.device.store.read(name) ?? "") });
+        for (const { name } of own) items.push({ label: name, run: () => give(name, this.device.store.read(name) ?? "", true) });
         items.push({ label: "examples", heading: true });
-        for (const { name, text } of this.device.examples) items.push({ label: name, run: () => give(name, text) });
+        for (const { name, text } of this.device.examples) items.push({ label: name, run: () => give(name, text, false) });
         this.ask(
             new Choice(
                 `"${play.source.name}" asks for a page. Which one?`,
                 items,
                 back,
-                "It reads the page that you choose, and no other.",
+                "It reads the page that you choose, the next times too, and no other.",
             ),
         );
     }
@@ -545,8 +534,7 @@ export class Shell {
         const save = name => {
             this.questions = [];
             if (!this.keep(name, text)) return;
-            play.given = name;
-            play.engine?.give(name, store.read(name) ?? text, false);
+            play.hand(name, store.read(name) ?? text, { own: true, chosen: false });
             play.message = `"${name}" is saved`;
         };
         const back = () => this.close();
@@ -563,6 +551,34 @@ export class Shell {
                     save,
                 ),
         });
+        const others = store
+            .list()
+            .filter(({ name }) => name !== given)
+            .sort((a, b) => b.changed - a.changed);
+        if (others.length > 0)
+            items.push({
+                label: "replace another page",
+                run: () =>
+                    this.ask(
+                        new Choice(
+                            "Which page does it replace?",
+                            [
+                                { label: "none, go back", run: back },
+                                ...others.map(({ name }) => ({
+                                    label: name,
+                                    run: () =>
+                                        this.confirm(
+                                            `Replace "${name}"?`,
+                                            "replace it",
+                                            () => save(name),
+                                            "What this page holds now is lost.",
+                                        ),
+                                })),
+                            ],
+                            back,
+                        ),
+                    ),
+            });
         items.push({ label: "do not save", run: back });
         const question = new Choice(`"${play.source.name}" asks to save this page`, items, back);
         this.ask(new Preview(question, text));

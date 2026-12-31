@@ -218,7 +218,7 @@ touch("[ save ]", () => file.save(source))
 
 - **N41** `file.open()` asks for a page, and `file.save(text)` asks to keep one, whole. The person answers. Only the last demand of a picture counts, and only within a second after a touch, a drag, a button or the Enter of a field (N47).
 - **N42** `file.onOpen` is a function, called without arguments each time a page was chosen.
-- **N43** `file.name` and `file.text` are the page that was given, written as in F26 to F28 of `format.md`, or `null` before. After a save, they are what was saved. A refusal is not told.
+- **N43** `file.name` and `file.text` are the page that was given, written as in F26 to F28 of `format.md`, or `null` before. After a save, they are what was saved. A refusal is not told. When the code runs again, the next time included, they are there from its first line: the last page of the device that was given or saved, as it is now, or `null` when it is no longer there under this name. `file.onOpen` is not called for it.
 
 ## Typing
 

@@ -3,7 +3,7 @@
 import { CHARS } from "../engine/characters.js";
 import { Engine, RATE, still } from "../engine/engine.js";
 import { Mistake } from "../engine/mistake.js";
-import { readPage } from "../engine/page.js";
+import { readPage, writePage } from "../engine/page.js";
 import { edit } from "./edit.js";
 
 /** @import { Button, Request } from "../engine/engine.js" */
@@ -34,6 +34,19 @@ const BUTTONS = {
 
 /** What nfox cannot show has to be named otherwise. @param {string} char */
 const nameOf = char => `U+${(char.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, "0")}`;
+
+/** The text of a page as nfox writes it (F26 to F28). With a mistake, it stays as it is, to be corrected. @param {string} text */
+export function tidy(text) {
+    try {
+        return writePage(readPage(text));
+    } catch (error) {
+        if (!(error instanceof Mistake)) throw error;
+        return text;
+    }
+}
+
+/** Where the name of the page that was handed to another one is kept (O3). @param {string} memory */
+export const handedTo = memory => `file:${memory}`;
 
 export class Play {
     /**
@@ -96,12 +109,14 @@ export class Play {
             const text = this.source.read();
             const page = readPage(text);
             this.saved = this.device.store.memory(this.source.memory);
+            const file = this.handed();
             const engine = new Engine(this.device.module, page, {
                 date: this.device.date(),
                 offset: this.device.offset,
                 seed: this.seed,
                 query: this.query,
                 memory: this.saved,
+                file,
                 t: this.t,
             });
             const better = engine.opened || !this.engine;
@@ -109,6 +124,7 @@ export class Play {
                 this.engine = engine;
                 this.page = page;
                 this.text = text;
+                this.given = file?.name ?? null;
                 this.focus = null;
                 this.heard = this.t;
             }
@@ -165,8 +181,30 @@ export class Play {
             this.message = "this device has no more room for what the page keeps";
     }
 
+    /** The page of the device that this one had last, as it is now (N43). @private */
+    handed() {
+        const { store } = this.device;
+        const name = store.memory(handedTo(this.source.memory));
+        const text = name === null ? null : store.read(name);
+        return name === null || text === null ? null : { name, text: tidy(text) };
+    }
+
+    /**
+     * Gives another page to this one, and remembers it for the next time when it is a page of the device (E13).
+     * @param {string} name @param {string} text @param {{ own: boolean, chosen: boolean }} how
+     */
+    hand(name, text, { own, chosen }) {
+        const { store } = this.device;
+        const key = handedTo(this.source.memory);
+        this.given = name;
+        // Without room for this name, the one before must not come back.
+        if (!own || !store.remember(key, name)) store.remember(key, null);
+        this.engine?.give(name, tidy(text), chosen);
+    }
+
     /** Forgets what the page keeps, and starts it again (K3). */
     forget() {
+        this.device.store.remember(handedTo(this.source.memory), null);
         this.device.store.remember(this.source.memory, null);
         this.engine = null;
         this.again();

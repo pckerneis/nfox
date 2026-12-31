@@ -89,7 +89,7 @@ interface Cursor {
 }
 declare const cursor: Cursor;
 
-/** Another page, for a tool. The person chooses it. */
+/** Another page, for a tool. The person chooses it. It is there again the next time. */
 declare const file: {
     open(): void;
     save(text: string): void;

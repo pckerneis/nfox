@@ -76,14 +76,14 @@ A cyberspace built by those who live in it: everyone has a space, pages lead to 
 
 - **O1** A page can be a tool. All the editing tools of nfox are pages: the shell has none (E3).
 - **O2** A page has no rights, and never sees the account of the person.
-- **O3** Of the pages of the device, a tool receives only the one that the person chooses to hand to it. Any page can read what is published (R2).
+- **O3** Of the pages of the device, a tool receives only the one that the person chooses to hand to it. It receives it again the next times, as it is then, until the person chooses another one. Any page can read what is published (R2).
 - **O4** No page is saved or published without a confirmation shown by the shell. What a page keeps for itself (K1) is saved without asking.
 
 ## K. Memory
 
 - **K1** A page can keep something for the next time, for one person. It stays on the device of that person, and needs no account.
 - **K2** A page reads and writes only its own memory. A remix starts with an empty one.
-- **K3** The person can make a page forget what it keeps, at any time.
+- **K3** The person can make a page forget what it keeps, at any time. It then no longer has the page that was handed to it (O3) either.
 
 ## M. Passwords
 
@@ -129,7 +129,7 @@ A cyberspace built by those who live in it: everyone has a space, pages lead to 
 - **T2** nfox can also be played in a real terminal, with the mouse and the keyboard.
 - **T3** A command line, inside nfox, goes to an address and gives a password. It is a tool page.
 - **T4** The site and the terminal behave the same. Only the performance of the device can make a difference.
-- **T5** Same page, same start, same gestures at the same moments: both give the same characters, the same colours and the same bytes of sound. A shared test checks it. The start is the date and its time zone, the seed of `Math.random`, the memory (K1), what the link says (P7), and the answers to searches with the time `t` when each arrived (R9).
+- **T5** Same page, same start, same gestures at the same moments: both give the same characters, the same colours and the same bytes of sound. A shared test checks it. The start is the date and its time zone, the seed of `Math.random`, the memory (K1), the page that was handed to it (O3), what the link says (P7), and the answers to searches with the time `t` when each arrived (R9).
 - **T6** All that the site does can be done in the terminal: play, draw, code, publish. A feature is finished only when it is in both.
 - **T7** The terminal plays sound, at 8 kHz like the site (C10), with a program of the computer. What a page plays while this program starts is not heard, and does not make the rest late.
 - **T8** Pressing, holding and releasing a button work as on the site, in terminals that report the release of a key.

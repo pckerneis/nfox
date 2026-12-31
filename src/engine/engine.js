@@ -37,6 +37,7 @@ const MAX_FIELD = 100000;
  * @property {number} seed A whole number of 32 bits, for `Math.random`.
  * @property {string} [query] What the link says, after its `?`.
  * @property {string | null} [memory] What the page kept, as JSON.
+ * @property {{ name: string, text: string } | null} [file] The page that was handed to it before (N43).
  * @property {number} [t] Above 0 when the page is being edited, and goes on (N4).
  * @property {() => number} [clock] The clock of the device, in milliseconds, for the limits of J15.
  */
@@ -155,6 +156,7 @@ export class Engine {
             t: this.t,
             query: readQuery(start.query ?? ""),
             memory: start.memory ?? "{}",
+            file: start.file ?? { name: null, text: null },
         };
         this.told = this.js.share(24);
         const json = this.js.text(JSON.stringify(setup));

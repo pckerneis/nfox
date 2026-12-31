@@ -46,7 +46,8 @@ let [px, py] = [0, 0]        // the last cell touched
 let choosing = false         // whether all the characters are shown
 let note = ""
 let done = []                // what undo takes back, the last one at the end
-let changed = false
+let changed = false          // since the last time it was kept
+let edited = false           // since the page was opened or saved
 let last = null
 
 // Reading and writing the text of a page. The first lines of these comments are cut here: nfox would take them for real ones.
@@ -94,13 +95,41 @@ const open = text => {
     const next = read(text)
     if (!next) {
         note = "this page has a mistake: see code"
-        return
+        return false
     }
     page = next
     ;[left, top, note, done, choosing] = [0, 0, "", [], false]
+    return true
 }
-open(memory.draft ?? EMPTY)
-if (!page) open(EMPTY)
+
+// A number that changes when the text does: it tells whether another tool changed the page meanwhile
+const sum = text => {
+    let n = 0
+    for (let i = 0; i < text.length; i++) n = (n * 31 + text.charCodeAt(i)) | 0
+    return n
+}
+
+// The page that was open the last time is given again. What was not saved comes back, if it was about this page.
+let saved = file.text        // the text of the file, as nfox gave it last
+let [of, base] = [memory.of ?? null, memory.base]   // the page that is drawn, and the text that the changes started from
+const follow = () => {
+    [of, base, edited] = [file.name, sum(saved), false]
+    keepDraft()
+}
+const keepDraft = () => {
+    const text = write()
+    memory.draft = JSON.stringify(text).length < 15000 ? text : undefined
+    Object.assign(memory, { of, base, same: !edited })
+    changed = false
+}
+const unsaved = memory.draft !== undefined && (saved === null || (of === file.name && !memory.same))
+if (!unsaved && saved !== null && open(saved)) follow()
+else {
+    const problem = note
+    if (!open(memory.draft ?? EMPTY)) open(EMPTY)
+    edited = !memory.same
+    note = problem || (saved !== null && base !== sum(saved) ? "the page changed since: open it again" : "")
+}
 
 // The cells
 const width = () => Math.max(WIDE, ...page.chars.map(line => line.length))
@@ -113,7 +142,7 @@ const put = (x, y, [one, i, p]) => {
     page.chars[y][x] = one
     ;(page.inks[y] ??= [])[x] = i
     ;(page.papers[y] ??= [])[x] = p
-    changed = true
+    changed = edited = true
 }
 const begin = () => {
     done.push({ cells: [] })
@@ -246,7 +275,8 @@ ink("[char]", () => choosing ? 0x70 : 15)
 touch("[open]", () => { file.open() })
 file.onOpen = () => {
     words.text = ""
-    open(file.text)
+    saved = file.text
+    if (open(saved)) follow()
 }
 touch("[save]", () => {
     settle()
@@ -256,7 +286,7 @@ touch("[new]", () => {
     settle()
     done.push({ page })
     page = read(EMPTY)
-    ;[left, top, changed] = [0, 0, true]
+    ;[left, top, changed, edited] = [0, 0, true, true]
 })
 touch("[undo]", () => {
     settle()
@@ -266,7 +296,7 @@ touch("[undo]", () => {
     done = []
     for (const [x, y, cell] of step?.cells?.reverse() ?? []) put(x, y, cell)
     done = before
-    changed = true
+    changed = edited = true
 })
 for (const name of ["[open]", "[save]", "[new]", "[undo]"]) ink(name, 15)
 
@@ -283,8 +313,12 @@ for (const arrow of "←↑↓→") ink(arrow, 15)
 // The drawing is still there the next time, when it is not too long to be kept
 every(4000, () => {
     if (keyboard.field !== words) settle()
-    if (!changed) return
-    changed = false
-    const text = write()
-    memory.draft = JSON.stringify(text).length < 15000 ? text : undefined
+    if (changed) keepDraft()
+})
+
+// The page was saved
+every(64, () => {
+    if (file.text === saved) return
+    saved = file.text
+    follow()
 })
