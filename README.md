@@ -43,6 +43,14 @@ npx github:pckerneis/nfox https://github.com/someone/pages/blob/main/night.js
 
 Your pages are files in the folder `nfox` of your home. Write them in any editor: a page that is open plays again as soon as its file is saved. In kitty and Ghostty, nfox has its own font, to the pixel, and knows when a key is let go. For sound, it needs a program that plays it: `paplay`, `aplay`, or those of sox or ffmpeg.
 
+## A page from a drawing
+
+```
+nfox import night.xb
+```
+
+This makes a page of an XBIN file, drawn in an editor such as Moebius or PabloDraw, and writes where it is. Add code to it, and it comes to life.
+
 ## A site of your own
 
 ```
