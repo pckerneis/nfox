@@ -188,6 +188,10 @@ test("T16: one command makes a site of a folder of pages", () => {
             assert.ok(index.includes(part), part);
         assert.equal(readFileSync(join(pages, "home.js"), "utf8"), text);
         assert.deepEqual(JSON.parse(readFileSync(join(pages, "index.json"), "utf8")), ["home", "far"]);
+        assert.ok(index.includes('<meta name="nfox-font-size" content="16">'));
+        makeSite(pages, folder, "Fox", 32);
+        assert.ok(readFileSync(join(folder, "index.html"), "utf8").includes('<meta name="nfox-font-size" content="32">'));
+        for (const size of [8, 24.5, 65, Number.NaN]) assert.throws(() => makeSite(pages, folder, "Fox", size), /from 16 to 64/);
         // All that the browser is told to keep is there, and no example.
         const [, list] = /const FILES = (\[[\s\S]*?\]);/.exec(readFileSync(join(folder, "offline.js"), "utf8")) ?? [];
         const files = /** @type {string[]} */ (JSON.parse(list.replace(/,\s*\]/, "]")));

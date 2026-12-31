@@ -4,6 +4,7 @@ import { copyFileSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readPage } from "../engine/page.js";
+import { CELL, SIZES } from "../shell/fit.js";
 import { fromFileName, wrongName } from "../shell/names.js";
 import { readText } from "./folder.js";
 
@@ -24,9 +25,12 @@ const replace = (text, what, by) => {
  * @param {string} from The folder of pages.
  * @param {string} to The folder of the site. What else it holds stays.
  * @param {string} [title]
+ * @param {number} [size] How high characters are, in pixels of the browser (E21).
  * @returns {string[]} The names of its pages.
  */
-export function makeSite(from, to, title = "nfox") {
+export function makeSite(from, to, title = "nfox", size = CELL.height) {
+    if (!Number.isInteger(size) || size < SIZES.least || size > SIZES.most)
+        throw new Error(`the size of characters is a whole number from ${SIZES.least} to ${SIZES.most}`);
     const pages = readdirSync(from)
         .sort()
         .flatMap(file => {
@@ -72,7 +76,8 @@ export function makeSite(from, to, title = "nfox") {
         `${JSON.stringify({ ...JSON.parse(readText(join(ROOT, "manifest.json"))), name: title, short_name: title, description }, null, 2)}\n`,
     );
     let index = readText(join(ROOT, "index.html"));
-    index = replace(index, /<title>.*<\/title>/, `<title>${toHtml(title)}</title>\n<meta name="nfox-home" content="${HOME}">`);
+    const metas = `<meta name="nfox-home" content="${HOME}">\n<meta name="nfox-font-size" content="${size}">`;
+    index = replace(index, /<title>.*<\/title>/, `<title>${toHtml(title)}</title>\n${metas}`);
     index = replace(index, /<meta name="description" content=".*">/, `<meta name="description" content="${toHtml(description)}">`);
     write("index.html", index);
     // GitHub Pages then gives the files as they are.
