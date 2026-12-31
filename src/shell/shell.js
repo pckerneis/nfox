@@ -43,7 +43,7 @@ import { Screen } from "./screen.js";
  * @property {(date: number) => number} offset
  * @property {() => number} seed
  * @property {(text: string) => Promise<boolean>} copy
- * @property {(address: string) => Promise<boolean>} visit Opens a web address in the browser, and says whether it could (E18).
+ * @property {(address: string) => Promise<boolean>} visit Opens a web address in the browser, and says whether it could (E20).
  * @property {(bytes: Uint8Array) => void} play Sound, one block after the other.
  * @property {string} [home] The page that a site of one's own opens on (E19), among the examples.
  * @property {string[]} notes What this device cannot do (T10).
@@ -480,7 +480,7 @@ export class Shell {
         }
     }
 
-    /** A page leads out of nfox (E18). @param {Play} play @param {string} address @private */
+    /** A page leads out of nfox (E20). @param {Play} play @param {string} address @private */
     leadOut(play, address) {
         const back = () => this.close();
         const copy = {
@@ -735,14 +735,22 @@ class Preview extends Choice {
     /** @param {Choice} question @param {string} text */
     constructor(question, text) {
         super(question.title, question.items, question.back);
-        this.source = text;
+        this.lines = text.split("\n");
+    }
+
+    /** @override */
+    get below() {
+        return this.lines.length + this.step;
     }
 
     /** @param {Screen} screen */
     draw(screen) {
         super.draw(screen);
-        const top = this.top + this.items.length * screen.step + 1;
-        const lines = this.source.split("\n");
-        for (let i = 0; i < screen.room - top; i++) if (lines[i] !== undefined) screen.write(2, top + i, lines[i].replaceAll("\t", " "), 8);
+        const top = this.top + this.items.length * this.step + 1;
+        const lines = this.lines.slice(0, Math.max(0, screen.room - top));
+        // Under the list, or further left when it is too wide for that.
+        const widest = Math.max(0, ...lines.map(line => [...line].length));
+        const left = Math.max(2, Math.min(this.left + 1, screen.columns - widest - 1));
+        for (const [i, line] of lines.entries()) screen.write(left, top + i, line.replaceAll("\t", " "), 8);
     }
 }

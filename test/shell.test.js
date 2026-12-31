@@ -28,6 +28,36 @@ test("E5: the list has the pages of the device, the last changed first, then the
     assert.deepEqual(lines, ["nfox", "on this device", "recent", "old", "examples", "first", "↑↓ choose"]);
 });
 
+test("E18: lists and questions are 60 columns wide at most, in the middle", () => {
+    const it = setUp({ a: page("x") });
+    /** Where what is chosen is, and its width. @param {number} columns @param {number} rows */
+    const chosen = (columns, rows) => {
+        it.device.grid = () => ({ columns, rows });
+        const { papers, room } = it.shell.frame();
+        const lit = [...papers.subarray(0, room * columns).entries()].flatMap(([cell, paper]) => (paper === 0 ? [] : [cell]));
+        return { x: lit[0] % columns, y: Math.floor(lit[0] / columns), width: lit.length };
+    };
+    // The title, an empty line, a heading, the page, and the heading of the examples.
+    assert.deepEqual(chosen(240, 66), { x: 90, y: 33, width: 60 });
+    assert.deepEqual(chosen(62, 20), { x: 1, y: 10, width: 60 });
+    assert.deepEqual(chosen(40, 7), { x: 1, y: 4, width: 38 }, "a small screen is filled");
+    chosen(240, 66);
+    it.shell.down(20, 33);
+    it.shell.up(20, 33);
+    assert.ok(it.shell.isHome, "a touch beside the list chooses nothing");
+    it.shell.down(100, 33);
+    it.shell.up(100, 33);
+    assert.ok(!it.shell.isHome);
+    it.press("m");
+    assert.equal(chosen(240, 66).x, 90);
+    it.device.grid = () => ({ columns: 60, rows: 20 });
+    it.choose("rename");
+    const { y } = chosen(240, 66);
+    assert.equal(y, 33);
+    it.press("Backspace", "Enter");
+    assert.equal(chosen(240, 66).y, y, "a mistake does not move the question");
+});
+
 test("E8: a page is centred, or scrolls when it is too large", () => {
     const it = setUp({ large: page(Array.from({ length: 50 }, (_, i) => `line ${i}`).join("\n")), small: page("x") });
     it.press("Enter");
@@ -96,7 +126,7 @@ test("E11: Tab goes from one text to touch to the next, Enter touches, Escape go
     it.press("Tab", "Enter");
     assert.equal(it.lines[9], "a [a] [b]");
     it.press("Escape");
-    assert.equal(it.lines[1], "nfox");
+    assert.equal(it.title, "nfox");
 });
 
 test("E11: the page before is as it was left", () => {
@@ -171,7 +201,7 @@ test("E12: a page starts again, is renamed, deleted, copied, and forgets", async
     it.choose("yes");
     assert.deepEqual([...it.pages.keys()], ["other"]);
     assert.deepEqual([...it.kept.keys()], []);
-    assert.equal(it.lines[1], "nfox");
+    assert.equal(it.title, "nfox");
 });
 
 test("K2: a remix starts with an empty memory", () => {
@@ -193,7 +223,7 @@ test("E13: a page asks for another one, and the person chooses", () => {
     it.choose("tool");
     it.touch("[open]");
     it.wait();
-    assert.match(it.lines[1], /"tool" asks for a page/);
+    assert.match(it.title, /"tool" asks for a page/);
     it.choose("night");
     assert.ok(it.lines.includes("nigh"));
     it.touch("[save]");
@@ -227,7 +257,7 @@ test("E14: a page receives nothing while a question covers it", () => {
     assert.equal(it.lines[9], before);
 });
 
-test("E18: the person sees where a page leads, and goes there, copies it or stays", async () => {
+test("E20: the person sees where a page leads, and goes there, copies it or stays", async () => {
     const out = page("[x]", 'touch("[x]", "https://fox.example/den")');
     const it = setUp({ a: out }, { b: out });
     it.choose("a");
@@ -244,7 +274,7 @@ test("E18: the person sees where a page leads, and goes there, copies it or stay
     assert.ok(it.lines.some(line => line.includes("[x]")));
 });
 
-test("E18: a page that comes with nfox leads out at once, and a device that cannot go there says so", async () => {
+test("E20: a page that comes with nfox leads out at once, and a device that cannot go there says so", async () => {
     const it = setUp({}, { b: page("[x]", 'touch("[x]", "https://fox.example/den")') });
     it.choose("b");
     it.touch("[x]");
@@ -254,7 +284,7 @@ test("E18: a page that comes with nfox leads out at once, and a device that cann
     it.device.visit = async () => false;
     it.touch("[x]");
     await it.settle();
-    assert.equal(it.lines[1], "This device cannot open this address");
+    assert.ok(it.lines.includes("This device cannot open this address"));
     assert.ok(it.lines.includes("https://fox.example/den"));
 });
 
@@ -363,7 +393,7 @@ test("N41: only the last demand of a picture is answered", () => {
     it.press("Enter");
     it.touch("[x]");
     it.wait();
-    assert.match(it.lines[1], /asks for a page/);
+    assert.match(it.title, /asks for a page/);
 });
 
 test("N50: Escape and Tab put the keyboard away, and the page stays", () => {
@@ -421,7 +451,7 @@ test("P7, P15: an address leads to a page of the device, then to an example, wit
     it.touch("[y]");
     assert.equal(it.lines[9], "two");
     it.press("Escape", "Escape");
-    assert.equal(it.lines[1], "nfox");
+    assert.equal(it.title, "nfox");
 });
 
 test("P13: a name has 1 to 40 characters, without some of them", () => {

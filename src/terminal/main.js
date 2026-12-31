@@ -101,7 +101,7 @@ function copyHere(text) {
     );
 }
 
-/** Opens a web address in the browser of the computer (E18). @param {string} address @returns {Promise<boolean>} */
+/** Opens a web address in the browser of the computer (E20). @param {string} address @returns {Promise<boolean>} */
 function visit(address) {
     // Through ssh, the computer is not the one of the person.
     if (process.env.SSH_CONNECTION) return Promise.resolve(false);

@@ -87,6 +87,10 @@ export function setUp(own = {}, examples = {}) {
             const screen = shell.frame();
             return Array.from({ length: screen.rows }, (_, y) => screen.line(y, CHARS).trim());
         },
+        /** The first line that is not empty: the title of a list or of a question. */
+        get title() {
+            return it.lines.find(line => line !== "") ?? "";
+        },
         /** The last line. */
         get last() {
             return it.lines.at(-1) ?? "";
