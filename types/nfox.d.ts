@@ -5,8 +5,8 @@
 type Shown = string | number | boolean | bigint | null | undefined | void;
 /** What is shown, and its colour. */
 type Pair = [shown: Shown, colour?: number | null] | [shown: Shown];
-/** Red, green and blue, each from 0 to 63. */
-type Colour = [red: number, green: number, blue: number];
+/** Red, green and blue, each from 0 to 63: `[63, 33, 0]`, or three numbers that `map` gives. */
+type Colour = readonly number[];
 /** Called for each picture: `t` counts 8000 a second, then the column and the line where the key starts. */
 type ForCell<T> = (t: number, x: number, y: number) => T;
 
