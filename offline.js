@@ -58,6 +58,9 @@ self.addEventListener("install", event => {
 
 self.addEventListener("activate", event => event.waitUntil(self.clients.claim()));
 
+/** Other sites can be under the same address, and are none of its business. */
+const OURS = new Set(FILES.map(file => new URL(file, self.registration.scope).href));
+
 /** @param {Request} request */
 const answer = async request => {
     const cache = await caches.open(KEPT);
@@ -75,5 +78,5 @@ const answer = async request => {
 
 self.addEventListener("fetch", event => {
     const { request } = event;
-    if (request.method === "GET" && request.url.startsWith(self.registration.scope)) event.respondWith(answer(request));
+    if (request.method === "GET" && OURS.has(request.url.replace(/[?#].*$/, ""))) event.respondWith(answer(request));
 });

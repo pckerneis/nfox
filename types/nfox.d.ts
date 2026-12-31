@@ -23,10 +23,11 @@ declare function show(key: string, value: Shown | Pair | readonly (Shown | numbe
 declare function ink(key: string, colour: number | null | ForCell<number | null | undefined | void>): void;
 
 /**
- * Says what happens when a key is touched. A text that starts with `/` opens a page.
+ * Says what happens when a key is touched. A text that starts with `/` opens a page, and one that
+ * starts with `https://` leads out of nfox.
  * @example touch("[ +1 ]", () => { n++ })
  */
-declare function touch(key: string, action: `/${string}` | null | ForCell<unknown>): void;
+declare function touch(key: string, action: `/${string}` | `https://${string}` | null | ForCell<unknown>): void;
 
 /**
  * Says what happens in each cell that a finger goes over, once it landed on a key.

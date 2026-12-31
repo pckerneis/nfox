@@ -36,6 +36,14 @@ nfox --help      # the other commands
 
 Your pages are files in the folder `nfox` of your home. Write them in any editor: a page that is open plays again as soon as its file is saved. In kitty and Ghostty, nfox has its own font, to the pixel, and knows when a key is let go. For sound, it needs a program that plays it: `paplay`, `aplay`, or those of sox or ffmpeg.
 
+## A site of your own
+
+```
+nfox site --title "My site" pages site
+```
+
+This makes, in the folder `site`, a site of the pages of the folder `pages`. It opens on the page named `home`, and needs nothing but a host of files, such as GitHub Pages. When both folders are `pages` and `.`, the pages are used where they are: run the command again only after a page is added, renamed or removed, or nfox itself changes.
+
 ## The code
 
 | Folder | |

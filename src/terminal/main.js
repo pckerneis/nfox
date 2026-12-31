@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // nfox in a terminal.
 
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
@@ -11,6 +11,7 @@ import { kindOfLink, LONG_LINK, MAX_LINK, makeLink } from "../shell/link.js";
 import { fromFileName } from "../shell/names.js";
 import { Shell } from "../shell/shell.js";
 import { openFolder, readText, stampOf } from "./folder.js";
+import { makeSite } from "./site.js";
 import { Speaker } from "./speaker.js";
 import { Terminal } from "./terminal.js";
 
@@ -24,6 +25,8 @@ const HELP = `nfox                          opens nfox
 nfox <page>                   plays a page: its name, the path of its file, or a share link
 nfox share <page>             writes the share link of a page
 nfox share --password <page>  the same, with a password
+nfox site <folder> <site>     makes a site of a folder of pages, that opens on the page "home"
+nfox site --title <text> …    the same, with a title
 
 Your pages are files in ${folder}. Write them in any editor: a page that is
 open plays again as soon as its file is saved. NFOX_HOME names another folder.
@@ -98,6 +101,35 @@ function copyHere(text) {
     );
 }
 
+/** Opens a web address in the browser of the computer (E20). @param {string} address @returns {Promise<boolean>} */
+function visit(address) {
+    // Through ssh, the computer is not the one of the person.
+    if (process.env.SSH_CONNECTION) return Promise.resolve(false);
+    /** @type {Record<string, string[]>} */
+    const known = { darwin: ["open"], win32: ["rundll32", "url.dll,FileProtocolHandler"] };
+    const [name, ...args] = known[process.platform] ?? ["xdg-open"];
+    return new Promise(resolve => {
+        const program = spawn(name, [...args, address], { detached: true, stdio: "ignore" });
+        program.on("spawn", () => resolve(true));
+        program.on("error", () => resolve(false));
+        program.unref();
+    });
+}
+
+/** @param {string[]} words */
+function site(words) {
+    const at = words.indexOf("--title");
+    const title = at < 0 ? undefined : words.splice(at, 2)[1];
+    const [from, to, ...others] = words;
+    if (!from || !to || others.length > 0 || (at >= 0 && !title)) stop("say which pages and where: nfox site <folder> <site>");
+    try {
+        const made = makeSite(from, to, title);
+        process.stdout.write(`${to} has ${made.join(", ")}\n`);
+    } catch (error) {
+        stop(/** @type {Error} */ (error).message);
+    }
+}
+
 /** @param {string | undefined} name What to open. */
 async function run(name) {
     if (!process.stdin.isTTY || !process.stdout.isTTY) stop("it needs a terminal");
@@ -134,6 +166,7 @@ async function run(name) {
             if (!copyHere(text)) terminal.copy(text);
             return true;
         },
+        visit,
         play: bytes => speaker.play(bytes),
         notes: terminal.notes,
         quit: leave,
@@ -179,5 +212,6 @@ async function run(name) {
 const [first, ...rest] = process.argv.slice(2);
 if (first === "--help" || first === "-h" || first === "help") process.stdout.write(HELP);
 else if (first === "share") await share(rest);
+else if (first === "site") site(rest);
 else if (first?.startsWith("-") || rest.length > 0) stop(`this is not a command\n\n${HELP}`);
 else await run(first);

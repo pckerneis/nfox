@@ -36,7 +36,7 @@ This file says what the platform must do. The code follows it, never the other w
 
 ## I. Identity
 
-A cyberspace built by those who live in it: everyone has a space, pages lead to one another, some of them are tools. A closed universe with no end to what it can hold.
+A cyberspace built by those who live in it: everyone has a space, pages lead to one another, some of them are tools. A closed universe with no end to what it can hold, and doors that lead out of it.
 
 - **I1** Everything follows the same system. What can be a page is a page.
 - **I2** A page is written in JavaScript, and gives only characters, 16 colours at a time and sound.
@@ -70,6 +70,7 @@ A cyberspace built by those who live in it: everyone has a space, pages lead to 
 - **P13** The name of a page has 1 to 40 characters, without `/`, `#`, `?`, `%`, `\` or `:`. Two pages of a space, or of a device, never have the same name.
 - **P14** A username has 2 to 20 small letters, digits or `-`. Nobody else can ever take one that was used, even after its account is deleted: P4 would lead to a stranger.
 - **P15** In a page, `/page` leads to a page of the same space, or of the same device, and `/username/page` to the page of anyone.
+- **P16** A page can lead out of nfox, to a web address that starts with `https://`. It is a door for the person: the page reads nothing there, and is not told whether they went.
 
 ## O. Tools
 
@@ -107,6 +108,7 @@ A cyberspace built by those who live in it: everyone has a space, pages lead to 
 - **Q8** The administrator can change these limits for one person.
 - **Q9** A page keeps at most 16,000 characters of JSON for one person.
 - **Q10** A link tells at most 1,000 characters to the page it opens, counted after its `?`.
+- **Q11** An address that leads out of nfox (P16) has at most 500 characters, so that a question can show it whole.
 
 ## S. Moderation
 
@@ -138,6 +140,7 @@ A cyberspace built by those who live in it: everyone has a space, pages lead to 
 - **T13** One command makes the share link of a page or of a file, the same as on the site. Once there are spaces, a command publishes too.
 - **T14** nfox gives editors a file of types, that describes every name a page can use. In the folder of pages, they find it by themselves.
 - **T15** For sound, T5 holds when `audio` depends only on `t`. What `every`, `touch` and `drag` change is heard at most 0.2 seconds later, at a moment that can differ between two devices (N31).
+- **T16** One command makes a site out of a folder of pages, ready for any host of files. It has these pages and no example, and opens on the one named `home` (E19).
 
 ## Order of work
 

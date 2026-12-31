@@ -137,13 +137,14 @@ palette[6] = [63, 33, 0]      // all that has colour 6, brown, turns orange
 
 ```js
 touch("[ door ]", "/night")                    // opens the page "night"
+touch("[ web ]", "https://example.com/")       // leads out of nfox
 touch("[ +1 ]", () => { n++ })                 // changes a variable of the page
 drag("░", (t, x, y) => { trail.push([x, y]) })   // from a ░, notes each cell that the finger goes over
 ```
 
 - **N22** The function given to `touch(key, …)` is called when a finger, a mouse or the keyboard presses the key and lets go. It receives the cell touched. An address can be given instead of a function (N24).
 - **N23** A finger is wider than a cell: when it falls beside, the closest key answers, up to 3 columns away, or 1 line and 1 column. It then receives the cell where the key starts. The key `""` answers when no other is that close. The distance is in a straight line, where one line counts as 1.6 columns, and between two keys as close, the first of the drawing wins.
-- **N24** When what is given to `touch`, or what its function returns, is a text that starts with `/`, nfox opens the page at that address (P15). Anything else that is returned is ignored.
+- **N24** When what is given to `touch`, or what its function returns, is a text that starts with `/`, nfox opens the page at that address (P15). One that starts with `https://` leads out of nfox (P16, E20). It is written as browsers do, and one that is not a web address, is longer than Q11 allows, or has a username or a password does not open, and the person is told. Anything else that is returned is ignored, and anything else that is given is a mistake.
 - **N25** The function given to `drag(key, …)` receives `(t, x, y, first)`: once when the finger lands on the key, with `first` true, then in each cell it goes over, wherever that is. No cell is skipped: between two places, the finger goes in a straight line. It is exact: N23 does not apply.
 - **N26** A finger that `drag` takes does not scroll the page, and `touch` does not see it.
 
@@ -242,7 +243,7 @@ show("________", () => line.text)
 | `lines` | `true` for a text of several lines |
 | `onEnter` | a function that receives `t` |
 
-- **N47** In a field of one line, Enter calls `onEnter`, and the keyboard stays. A text that starts with `/` opens a page, as in `touch` (N24). In a field with `lines`, Enter goes to the next line, and `onEnter` is not called.
+- **N47** In a field of one line, Enter calls `onEnter`, and the keyboard stays. An address that it returns opens, as in `touch` (N24). In a field with `lines`, Enter goes to the next line, and `onEnter` is not called.
 - **N48** The page can change a field at any time, and nfox follows. A new `text` puts the caret at its end, and a new `caret` selects nothing, unless the page changes `caret` or `anchor` too.
 - **N49** `keyboard.field` is the field in use, or `null`. It cannot be set. A field that is not in use keeps what it has.
 - **N50** `keyboard.close()` puts the keyboard away. So do Escape, Tab, the key of a phone that hides it, a touch where nothing answers, and leaving the page. The page is not called: it reads `keyboard.field`.

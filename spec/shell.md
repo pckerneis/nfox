@@ -17,6 +17,7 @@ The shell does as little as possible: it lists pages, plays them, asks the perso
 - **E6** Examples include at least one tool that draws and one that writes code, so that a page can be made on the site alone.
 - **E7** Without a network, nfox opens, and the pages of the device can be played.
 - **E18** Lists and questions are 60 columns wide at most, in the middle of the screen, as a page is. A narrower screen is filled, except one column on each side. A list that is too high scrolls under its title.
+- **E19** A site made of one's own pages (T16) opens on its page `home`. Escape leads from there to the list, where these pages take the place of the examples.
 
 ## Playing
 
@@ -30,6 +31,7 @@ The shell does as little as possible: it lists pages, plays them, asks the perso
 
 - **E13** When a page calls `file.open`, the person picks one page or none. On `file.save`, they see the page to be saved, then replace the one that was opened, make a copy, or refuse.
 - **E14** A question covers the page, which receives nothing meanwhile.
+- **E20** When a page leads out of nfox (P16), the person sees the whole address, then goes there, copies it, or stays. A page that comes with nfox, or with the site (T16), leads there at once. The address opens in the browser, beside nfox, which stays as it is. When the device cannot open it, the person is told, and can copy it.
 
 ## Sharing
 
