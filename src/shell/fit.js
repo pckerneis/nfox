@@ -6,15 +6,27 @@ export const CELL = { width: 8, height: 16 };
 /** How high the characters of a site can be, in pixels of the browser (E21). */
 export const SIZES = { least: CELL.height, most: 64 };
 
-/** The columns that a chosen size leaves, at least, on a small screen (E21). */
-const COLUMNS = 60;
+/** How many columns the author of a site can ask every screen to show (E21). */
+export const COLUMNS = { least: 20, most: 200 };
+
+/** The columns that a chosen size leaves on a narrow screen, as far as the usual size, when the author asks for none. */
+const USUAL = 60;
 
 /**
- * How high characters are on a site whose author chose a size (E21).
- * @param {number} chosen In pixels of the browser, as all that follows.
- * @param {number} side The shorter side of the screen of the device, so that turning a phone changes nothing.
+ * How high characters are on a site whose author chose a size (E21), in pixels of the browser.
+ * @param {number} chosen
+ * @param {object} screen
+ * @param {number} screen.side The width of the screen of the device, or its shorter side when it can be turned.
+ * @param {number} screen.ratio How many pixels of the device there are in one of the browser.
+ * @param {number} [columns] How many columns the author asks for.
  */
-export const sizeFor = (chosen, side) => Math.max(SIZES.least, Math.min(chosen, SIZES.most, (side / COLUMNS / CELL.width) * CELL.height));
+export function sizeFor(chosen, { side, ratio }, columns) {
+    const size = Math.min(chosen, SIZES.most);
+    if (columns === undefined) return Math.max(SIZES.least, Math.min(size, (side / USUAL / CELL.width) * CELL.height));
+    // The font is enlarged by a whole number: the largest one that leaves these columns.
+    const scale = Math.max(1, Math.floor((side * ratio) / (columns * CELL.width)));
+    return Math.min(size, (scale * CELL.height) / ratio);
+}
 
 /**
  * How many times the font is enlarged: a whole number, the same for all pages.

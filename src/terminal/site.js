@@ -4,7 +4,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readPage } from "../engine/page.js";
-import { CELL, SIZES } from "../shell/fit.js";
+import { CELL, COLUMNS, SIZES } from "../shell/fit.js";
 import { fromFileName, wrongName } from "../shell/names.js";
 import { readText } from "./folder.js";
 
@@ -27,17 +27,27 @@ const replace = (text, what, by) => {
  * @typedef {object} Settings
  * @property {string} [title]
  * @property {number} [fontSize] How high characters are, in pixels of the browser (E21).
+ * @property {number} [minColumns] How many columns every screen shows, at least (E21).
  */
 
+/** Refuses what is not a whole number between two others. @param {unknown} value @param {string} what @param {{ least: number, most: number }} limits */
+function checkNumber(value, what, { least, most }) {
+    if (value === undefined) return undefined;
+    if (typeof value !== "number" || !Number.isInteger(value) || value < least || value > most)
+        throw new Error(`${what} is a whole number from ${least} to ${most}`);
+    return value;
+}
+
 /** Refuses settings that are wrong. @param {Record<string, unknown>} settings @returns {Settings} */
-function check({ title, fontSize, ...others }) {
+function check({ title, fontSize, minColumns, ...others }) {
     const [other] = Object.keys(others);
-    if (other !== undefined) throw new Error(`there is no setting "${other}": only "title" and "fontSize"`);
+    if (other !== undefined) throw new Error(`there is no setting "${other}": only "title", "fontSize" and "minColumns"`);
     if (title !== undefined && (typeof title !== "string" || title.trim() === "")) throw new Error("the title is a text");
-    if (fontSize === undefined) return { title };
-    if (typeof fontSize !== "number" || !Number.isInteger(fontSize) || fontSize < SIZES.least || fontSize > SIZES.most)
-        throw new Error(`the size of characters is a whole number from ${SIZES.least} to ${SIZES.most}`);
-    return { title, fontSize };
+    return {
+        title,
+        fontSize: checkNumber(fontSize, "the size of characters", SIZES),
+        minColumns: checkNumber(minColumns, "the least number of columns", COLUMNS),
+    };
 }
 
 /** The settings kept next to the pages (T16). @param {string} folder @returns {Settings} */
@@ -57,13 +67,14 @@ function readSettings(folder) {
  * @param {string} from The folder of pages.
  * @param {string} to The folder of the site. What else it holds stays.
  * @param {Settings} [told] What the command says, that wins over the file.
- * @returns {{ names: string[], title: string, fontSize: number }} The names of its pages, and the settings used.
+ * @returns {{ names: string[], title: string, fontSize: number, minColumns?: number }} The names of its pages, and the settings used.
  */
 export function makeSite(from, to, told = {}) {
     const own = readSettings(from);
-    const { title: toldTitle, fontSize: toldSize } = check({ ...told });
-    const title = toldTitle ?? own.title ?? "nfox";
-    const fontSize = toldSize ?? own.fontSize ?? CELL.height;
+    const checked = check({ ...told });
+    const title = checked.title ?? own.title ?? "nfox";
+    const fontSize = checked.fontSize ?? own.fontSize ?? CELL.height;
+    const minColumns = checked.minColumns ?? own.minColumns;
     const pages = readdirSync(from)
         .sort()
         .flatMap(file => {
@@ -109,11 +120,13 @@ export function makeSite(from, to, told = {}) {
         `${JSON.stringify({ ...JSON.parse(readText(join(ROOT, "manifest.json"))), name: title, short_name: title, description }, null, 2)}\n`,
     );
     let index = readText(join(ROOT, "index.html"));
-    const metas = `<meta name="nfox-home" content="${HOME}">\n<meta name="nfox-font-size" content="${fontSize}">`;
+    const metas = Object.entries({ home: HOME, "font-size": fontSize, "min-columns": minColumns })
+        .flatMap(([name, value]) => (value === undefined ? [] : [`<meta name="nfox-${name}" content="${value}">`]))
+        .join("\n");
     index = replace(index, /<title>.*<\/title>/, `<title>${toHtml(title)}</title>\n${metas}`);
     index = replace(index, /<meta name="description" content=".*">/, `<meta name="description" content="${toHtml(description)}">`);
     write("index.html", index);
     // GitHub Pages then gives the files as they are.
     write(".nojekyll", "");
-    return { names, title, fontSize };
+    return { names, title, fontSize, minColumns };
 }

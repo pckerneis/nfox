@@ -67,10 +67,16 @@ const nothing = {
 
 /** A site made by `nfox site` opens on a page of its own (E19). */
 const home = document.querySelector("meta[name=nfox-home]")?.getAttribute("content") ?? undefined;
-/** Its author may have chosen larger characters (E21). Only once: some browsers count the screen in pixels that their zoom changes. */
+/** What the author of the site chose, if anything. @param {string} name */
+const chosen = name => {
+    const text = document.querySelector(`meta[name=${name}]`)?.getAttribute("content");
+    return text ? Number(text) : undefined;
+};
+/** How high characters are (E21). Only once: some browsers count the screen in pixels that their zoom changes. */
 const size = sizeFor(
-    Number(document.querySelector("meta[name=nfox-font-size]")?.getAttribute("content") ?? CELL.height),
-    Math.min(window.screen.width, window.screen.height),
+    chosen("nfox-font-size") ?? CELL.height,
+    { side: touch ? Math.min(window.screen.width, window.screen.height) : window.screen.width, ratio: devicePixelRatio },
+    chosen("nfox-min-columns"),
 );
 
 const shell = new Shell({

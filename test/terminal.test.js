@@ -182,7 +182,12 @@ test("T16: one command makes a site of a folder of pages", () => {
         writeFileSync(join(pages, "far.js"), text);
         assert.throws(() => makeSite(pages, folder), /home/);
         writeFileSync(join(pages, "home.js"), text);
-        assert.deepEqual(makeSite(pages, folder, { title: "Fox & co" }), { names: ["home", "far"], title: "Fox & co", fontSize: 16 });
+        assert.deepEqual(makeSite(pages, folder, { title: "Fox & co" }), {
+            names: ["home", "far"],
+            title: "Fox & co",
+            fontSize: 16,
+            minColumns: undefined,
+        });
         const index = readFileSync(join(folder, "index.html"), "utf8");
         for (const part of ["<title>Fox &#38; co</title>", 'content="a &#60;den&#62;"', '<meta name="nfox-home" content="home">'])
             assert.ok(index.includes(part), part);
@@ -211,11 +216,15 @@ test("T16: a site keeps its settings next to its pages, and the command wins ove
         writeFileSync(join(folder, "home.js"), "/* nfox 1 */\n/* drawing\nfar\n*/\n");
         const settings = join(folder, "site.json");
         writeFileSync(settings, '{ "title": "Den", "fontSize": 24 }');
-        assert.deepEqual(makeSite(folder, to), { names: ["home"], title: "Den", fontSize: 24 });
+        assert.deepEqual(makeSite(folder, to), { names: ["home"], title: "Den", fontSize: 24, minColumns: undefined });
         const index = readFileSync(join(to, "index.html"), "utf8");
         assert.ok(index.includes("<title>Den</title>") && index.includes('<meta name="nfox-font-size" content="24">'));
-        assert.deepEqual(makeSite(folder, to, { fontSize: 32 }), { names: ["home"], title: "Den", fontSize: 32 });
-        for (const wrong of ["{", "[]", "null", '{ "fontsize": 24 }', '{ "fontSize": "24" }', '{ "title": 1 }']) {
+        assert.ok(!index.includes("nfox-min-columns"));
+        writeFileSync(settings, '{ "title": "Den", "fontSize": 24, "minColumns": 48 }');
+        assert.deepEqual(makeSite(folder, to, { fontSize: 32 }), { names: ["home"], title: "Den", fontSize: 32, minColumns: 48 });
+        assert.ok(readFileSync(join(to, "index.html"), "utf8").includes('<meta name="nfox-min-columns" content="48">'));
+        assert.equal(makeSite(folder, to, { minColumns: 60 }).minColumns, 60);
+        for (const wrong of ["{", "[]", "null", '{ "fontsize": 24 }', '{ "fontSize": "24" }', '{ "minColumns": 19 }', '{ "title": 1 }']) {
             writeFileSync(settings, wrong);
             assert.throws(() => makeSite(folder, join(folder, "none")), /site\.json/, wrong);
         }
