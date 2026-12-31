@@ -334,6 +334,36 @@ test("T18: the command keeps the page in the folder, and replaces none", () => {
     });
 });
 
+test("T19: a command is given the folder of pages, from where it is run", () => {
+    inFolder(folder => {
+        const text = "/* nfox 1 */\n/* drawing\nnight\n*/\n";
+        for (const name of ["pages", "home"]) mkdirSync(join(folder, name));
+        writeFileSync(join(folder, "pages", "night.js"), text);
+        writeFileSync(join(folder, "a.xb"), xbin(1, 1, 8, [65, 7]));
+        /** @param {string} from @param {...string} words */
+        const run = (from, ...words) =>
+            spawnSync(process.execPath, [new URL("../src/terminal/main.js", import.meta.url).pathname, ...words], {
+                cwd: join(folder, from),
+                env: { ...process.env, NFOX_HOME: join(folder, "home") },
+                encoding: "utf8",
+            });
+        const link = run("pages", "--folder", ".", "share", "night").stdout;
+        assert.match(link, /^https:/);
+        assert.equal(run(".", "share", "night", "--folder", "./pages").stdout, link);
+        assert.equal(run("home", "--folder", join(folder, "pages"), "share", "night").stdout, link);
+        assert.equal(run(".", "share", "night").status, 1);
+
+        // The folder can be a link: what is written is compared by its end.
+        assert.ok(run("home", "--folder", "../pages", "import", "../a.xb").stdout.endsWith(`${join("pages", "a.js")}\n`));
+        assert.ok(existsSync(join(folder, "pages", "a.js")));
+        assert.ok(!existsSync(join(folder, "home", "a.js")));
+
+        assert.equal(run(".", "--folder", "nowhere", "share", "welcome").status, 1);
+        assert.ok(!existsSync(join(folder, "nowhere")));
+        assert.equal(run(".", "--folder").status, 1);
+    });
+});
+
 test("T14: editors find the types of a page in the folder, and they have all the names", () => {
     inFolder(folder => {
         openFolder(folder);
