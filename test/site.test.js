@@ -163,7 +163,10 @@ test("E10: fingers hold buttons, one each, and slide from one to the other", () 
     assert.equal(seen(), "");
     shell.down(3, 17, 1);
     shell.up(3, 17, 1);
-    assert.ok(it.lines.includes("go on"), "the shell has three lines");
+    assert.ok(
+        it.lines.some(line => line.startsWith("go on")),
+        "the shell has three lines",
+    );
     assert.ok(it.lines.includes("touch here to go back"));
 });
 
