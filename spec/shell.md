@@ -16,6 +16,7 @@ The shell does as little as possible: it lists pages, plays them, asks the perso
 - **E5** The shell lists the pages of the device, the last changed first, then the examples that come with nfox.
 - **E6** Examples include at least one tool that draws and one that writes code, so that a page can be made on the site alone.
 - **E7** Without a network, nfox opens, and the pages of the device can be played.
+- **E18** Lists and questions are 60 columns wide at most, in the middle of the screen, as a page is. A narrower screen is filled, except one column on each side. A list that is too high scrolls under its title.
 
 ## Playing
 
