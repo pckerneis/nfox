@@ -22,11 +22,14 @@ export const CHOSEN = 0x70;
 /** How many columns lists and questions have, at most (E18). */
 const WIDTH = 60;
 
-/** Where lists and questions go: in the middle, with at least one column free on each side. @param {Screen} screen */
-export function column({ columns }) {
+/** The columns of lists and questions: in the middle, with at least one free on each side. @param {Screen} screen */
+function column({ columns }) {
     const width = Math.min(WIDTH, columns - 2);
     return { left: Math.floor((columns - width) / 2), width };
 }
+
+/** Their first line: in the middle, or under a free line when they are too high. @param {Screen} screen @param {number} height */
+const firstLine = ({ room }, height) => Math.max(1, Math.floor((room - height) / 2));
 
 /** @param {string} text @param {number} width */
 export const cut = (text, width) => ([...text].length > width ? `${[...text].slice(0, Math.max(0, width - 1)).join("")}»` : text);
@@ -67,7 +70,7 @@ export class Choice {
         this.width = 0;
         /** @private How many items there is room for. */
         this.room = 1;
-        /** @private How many lines each item has. */
+        /** @protected How many lines each item has. */
         this.step = 1;
     }
 
@@ -80,19 +83,24 @@ export class Choice {
         if (this.items[this.chosen]?.heading) this.move(1);
     }
 
+    /** How many lines are shown under the list. @protected */
+    get below() {
+        return 0;
+    }
+
     /** @param {Screen} screen */
     draw(screen) {
         const { left, width } = column(screen);
         this.left = left;
         this.width = width;
-        let y = 1;
-        for (const line of wrap(this.title, width)) screen.write(left, y++, line, TITLE);
-        if (this.text !== "") {
-            y++;
-            for (const line of wrap(this.text, width)) screen.write(left, y++, line, TEXT);
-        }
-        this.top = y + 1;
         this.step = screen.step;
+        const title = wrap(this.title, width);
+        const text = this.text === "" ? [] : ["", ...wrap(this.text, width)];
+        const list = (this.items.length - 1) * this.step + 1;
+        let y = firstLine(screen, title.length + text.length + 1 + list + this.below);
+        for (const line of title) screen.write(left, y++, line, TITLE);
+        for (const line of text) screen.write(left, y++, line, TEXT);
+        this.top = y + 1;
         this.room = Math.max(1, Math.floor((screen.room - this.top) / this.step));
         // The heading above what is chosen comes with it.
         const above = this.items[this.chosen - 1]?.heading ? this.chosen - 1 : this.chosen;
@@ -180,12 +188,12 @@ export class Ask {
     /** @param {Screen} screen */
     draw(screen) {
         const { left, width } = column(screen);
-        let y = 1;
-        for (const line of wrap(this.title, width)) screen.write(left, y++, line, TITLE);
-        if (this.note) {
-            y++;
-            for (const line of wrap(this.note, width)) screen.write(left, y++, line, TEXT);
-        }
+        const title = wrap(this.title, width);
+        const note = this.note ? ["", ...wrap(this.note, width)] : [];
+        // What is wrong comes under the rest, that does not move.
+        let y = firstLine(screen, title.length + note.length + 2);
+        for (const line of title) screen.write(left, y++, line, TITLE);
+        for (const line of note) screen.write(left, y++, line, TEXT);
         y++;
         const { text, caret, anchor } = this.state;
         const shown = this.secret ? "*".repeat(text.length) : text;
