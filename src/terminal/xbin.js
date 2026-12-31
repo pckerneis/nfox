@@ -17,6 +17,29 @@ const HAS_512 = 16;
 /** The codes that show nothing (C3). @param {number} code */
 const isBlank = code => CHARS[code] === " ";
 
+/** The record that says who made a file, at its very end: where its title and its author are, and how long. */
+const SAUCE = 128;
+const TITLE = [7, 35];
+const AUTHOR = [42, 20];
+
+/**
+ * The lines of the header that a SAUCE record gives (F34).
+ * @param {Uint8Array} record
+ */
+function readSauce(record) {
+    /** @param {number[]} place */
+    const text = ([start, length]) => {
+        const field = record.subarray(start, start + length);
+        const end = field.indexOf(0);
+        const chars = Array.from(end < 0 ? field : field.subarray(0, end), code => CHARS[code]).join("");
+        // It would close the header.
+        return chars.trim().replaceAll("*/", "* /");
+    };
+    const author = text(AUTHOR);
+    const title = text(TITLE);
+    return [...(author ? [`author: ${author}`] : []), ...(title ? [`description: ${title}`] : [])];
+}
+
 /**
  * The cells of the picture: for each, its character then its attribute.
  * @param {Uint8Array} bytes What follows the header, the palette and the font.
@@ -49,11 +72,14 @@ function readCells(bytes, length, packed) {
 }
 
 /**
- * @param {Uint8Array} bytes The file.
+ * @param {Uint8Array} file
  * @returns {{ text: string, notes: string[] }} The text of the page, and what the person should know.
  * It throws an error that says what is wrong.
  */
-export function fromXbin(bytes) {
+export function fromXbin(file) {
+    const record = file.subarray(-SAUCE);
+    const signed = record.length === SAUCE && String.fromCharCode(...record.subarray(0, 5)) === "SAUCE";
+    const bytes = signed ? file.subarray(0, -SAUCE) : file;
     if (String.fromCharCode(...bytes.subarray(0, 5)) !== "XBIN\x1a") throw new Error("it is not an XBIN file");
     if (bytes.length < HEADER) throw new Error("the end of the file is missing");
     const columns = bytes[5] + 256 * bytes[6];
@@ -123,5 +149,5 @@ export function fromXbin(bytes) {
     const font = bytes.subarray(fontAt, cellsAt);
     if (flags & HAS_FONT && (font.length < FONT.length || FONT.some((row, i) => row !== font[i])))
         notes.push("the file has a font of its own, and nfox keeps its font: characters can look different");
-    return { text: writePage({ header: [], before: "", drawing, code, maps }), notes };
+    return { text: writePage({ header: signed ? readSauce(record) : [], before: "", drawing, code, maps }), notes };
 }

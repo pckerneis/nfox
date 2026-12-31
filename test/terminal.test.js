@@ -7,6 +7,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { inflateSync } from "node:zlib";
 import { VGA } from "../src/engine/colours.js";
+import { readPage } from "../src/engine/page.js";
 import { readLink } from "../src/shell/link.js";
 import { Screen } from "../src/shell/screen.js";
 import { CharacterPainter, nearest256 } from "../src/terminal/characters.js";
@@ -286,6 +287,22 @@ test("T18: cells that blink do so in the code of the page", () => {
     assert.deepEqual([shown, colours(engine, 2)], [["AB"], [0x1e, 0x1e]]);
     assert.deepEqual([lines(engine, 2048), colours(engine, 2)], [[" B"], [0x1e, 0x1e]]);
     assert.deepEqual(lines(engine, 4096), ["AB"]);
+});
+
+test("F35, T18: the author and the title of the file go to the header", () => {
+    /** @param {string} title @param {string} author */
+    const sauce = (title, author) => {
+        const record = new Uint8Array(128);
+        record.set(new TextEncoder().encode(`SAUCE00${title.padEnd(35)}${author.padEnd(20, "\0")}`));
+        return record;
+    };
+    const cells = [65, 7];
+    const { text } = fromXbin(xbin(1, 1, 8, cells, sauce("night */ day", "fox")));
+    assert.equal(text, "/* nfox 1\nauthor: fox\ndescription: night * / day\n*/\n/* drawing\nA\n*/\n");
+    assert.deepEqual(readPage(text).about, { author: "fox", description: "night * / day" });
+    assert.match(fromXbin(xbin(1, 1, 8, cells, sauce("", ""))).text, /^\/\* nfox 1 \*\/\n/);
+    // The record is not a part of the picture.
+    assert.throws(() => fromXbin(xbin(2, 1, 8, cells, sauce("", ""))), /end of the file/);
 });
 
 test("T18: what nfox cannot show is told", () => {
