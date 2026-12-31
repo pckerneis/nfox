@@ -3,7 +3,7 @@
 /** Where nfox is (S6). */
 export const SITE = "https://pckerneis.github.io/nfox/";
 /** The largest text of a page in a link, once unpacked. */
-const MAX_TEXT = 4 * 1024 * 1024;
+export const MAX_TEXT = 4 * 1024 * 1024;
 /** Beyond, some apps cut a link, then nfox refuses to make it (E16). */
 export const LONG_LINK = 2000;
 export const MAX_LINK = 32000;

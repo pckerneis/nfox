@@ -14,6 +14,7 @@ import { openFolder, readText, stampOf } from "./folder.js";
 import { makeSite } from "./site.js";
 import { Speaker } from "./speaker.js";
 import { Terminal } from "./terminal.js";
+import { fetchPage, isWeb } from "./web.js";
 
 /** @import { Source } from "../shell/shell.js" */
 
@@ -22,7 +23,8 @@ const FRAME = 1000 / 60;
 const folder = process.env.NFOX_HOME || join(homedir(), "nfox");
 
 const HELP = `nfox                          opens nfox
-nfox <page>                   plays a page: its name, the path of its file, or a share link
+nfox <page>                   plays a page: its name, the path of its file, a share link,
+                              or the https:// address of its file, on GitHub for example
 nfox share <page>             writes the share link of a page
 nfox share --password <page>  the same, with a password
 nfox site <folder> <site>     makes a site of a folder of pages, that opens on the page "home"
@@ -67,13 +69,30 @@ function find(name, store) {
     return example ? { source: { kind: "example", name, memory: `example:${name}`, read: () => example.text } } : null;
 }
 
+/**
+ * The same, or on the web (T17).
+ * @param {string} name
+ * @param {ReturnType<typeof openFolder>} store
+ */
+async function findAnywhere(name, store) {
+    if (!isWeb(name)) return find(name, store) ?? stop(`there is no page "${name}"`);
+    try {
+        const { name: page, address, text } = await fetchPage(name);
+        /** @type {Source} */
+        const source = { kind: "link", name: page, memory: `web:${address}`, read: () => text };
+        return { source };
+    } catch (error) {
+        return stop(`${name} does not open: ${/** @type {Error} */ (error).message}`);
+    }
+}
+
 /** @param {string[]} words */
 async function share(words) {
     const locked = words.includes("--password");
     const [name, ...others] = words.filter(word => word !== "--password");
     if (!name || others.length > 0) stop("say which page to share: nfox share <page>");
     const store = openFolder(folder);
-    const found = find(name, store) ?? stop(`there is no page "${name}"`);
+    const found = await findAnywhere(name, store);
     const page =
         "own" in found ? { name: found.own, text: store.read(found.own) ?? "" } : { name: found.source.name, text: found.source.read() };
     let password = "";
@@ -135,7 +154,7 @@ async function run(name) {
     if (!process.stdin.isTTY || !process.stdout.isTTY) stop("it needs a terminal");
     const store = openFolder(folder);
     const link = name !== undefined && kindOfLink(name) !== null;
-    const found = name === undefined || link ? null : (find(name, store) ?? stop(`there is no page "${name}"`));
+    const found = name === undefined || link ? null : await findAnywhere(name, store);
 
     const terminal = new Terminal(process.stdin, process.stdout, process.env);
     await terminal.start();

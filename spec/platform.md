@@ -141,6 +141,7 @@ A cyberspace built by those who live in it: everyone has a space, pages lead to 
 - **T14** nfox gives editors a file of types, that describes every name a page can use. In the folder of pages, they find it by themselves.
 - **T15** For sound, T5 holds when `audio` depends only on `t`. What `every`, `touch` and `drag` change is heard at most 0.2 seconds later, at a moment that can differ between two devices (N31).
 - **T16** One command makes a site out of a folder of pages, ready for any host of files. It has these pages and no example, and opens on the one named `home` (E19).
+- **T17** The command that opens nfox can be given the web address of the file of a page, that starts with `https://`. The page opens at once, and is not kept on the device until the person remixes it. What it keeps (K1) goes with its address, even when its text changes there. It is a text in UTF-8 of at most 4 MiB, named after the end of the address. The address where GitHub shows a file works too. When there is no such file, nfox says why and does not open. T13 takes such an address too.
 
 ## Order of work
 

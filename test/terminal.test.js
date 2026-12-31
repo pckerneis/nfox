@@ -14,6 +14,7 @@ import { FONT, toPng } from "../src/terminal/images.js";
 import { InputReader } from "../src/terminal/input.js";
 import { makeSite } from "../src/terminal/site.js";
 import { Speaker } from "../src/terminal/speaker.js";
+import { fetchPage, isWeb } from "../src/terminal/web.js";
 
 /** @param {...string} parts What comes, one after the other. */
 const read = (...parts) => {
@@ -194,6 +195,38 @@ test("T16: one command makes a site of a folder of pages", () => {
         writeFileSync(join(pages, "wrong.js"), "/* nfox 1");
         assert.throws(() => makeSite(pages, folder), /wrong\.js/);
     });
+});
+
+test("T17: a page opens from the address of its file", async () => {
+    const text = "/* nfox 1 */\n/* drawing\nfar é\n*/\n";
+    /** @type {string[]} */
+    const asked = [];
+    /** @param {BodyInit} body @param {ResponseInit} [init] @returns {typeof fetch} */
+    const answer = (body, init) => async address => {
+        asked.push(`${address}`);
+        return new Response(body, init);
+    };
+    const shown = "https://github.com/fox/pages/blob/main/a%20den.js";
+    assert.deepEqual(await fetchPage(shown, answer(text)), { name: "a den", address: shown, text });
+    assert.deepEqual(asked, ["https://github.com/fox/pages/raw/main/a%20den.js"]);
+    assert.equal((await fetchPage("https://fox.example/", answer(text))).name, "fox.example");
+    assert.equal((await fetchPage("https://fox.example/a%2Fb?raw=1", answer(text))).name, "a-b");
+
+    await assert.rejects(fetchPage("http://fox.example/a.js", answer(text)), /https/);
+    await assert.rejects(fetchPage("https://me:word@fox.example/a.js", answer(text)), /password/);
+    assert.equal(asked.length, 3);
+    const far = "https://fox.example/a.js";
+    await assert.rejects(fetchPage(far, answer("", { status: 404 })), /nothing there/);
+    await assert.rejects(fetchPage(far, answer("<p>", { headers: { "content-type": "text/html; charset=utf-8" } })), /web page/);
+    await assert.rejects(fetchPage(far, answer(new Uint8Array([255, 254, 0]))), /not a text/);
+    await assert.rejects(fetchPage(far, answer(new Uint8Array(4 * 1024 * 1024 + 1))), /too large/);
+    await assert.rejects(
+        fetchPage(far, async () => {
+            throw new TypeError("fetch failed");
+        }),
+        /reached/,
+    );
+    assert.deepEqual(["https://a.example", "http://a.example", "night", "./night.js"].map(isWeb), [true, true, false, false]);
 });
 
 test("T14: editors find the types of a page in the folder, and they have all the names", () => {
