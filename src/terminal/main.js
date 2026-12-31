@@ -2,7 +2,7 @@
 // nfox in a terminal.
 
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
@@ -21,7 +21,26 @@ import { fromXbin } from "./xbin.js";
 
 const FRAME = 1000 / 60;
 
-const folder = process.env.NFOX_HOME || join(homedir(), "nfox");
+/** @param {string} message @returns {never} */
+const stop = message => {
+    process.stderr.write(`nfox: ${message}\n`);
+    process.exit(1);
+};
+
+/** The folder of pages (T19). It takes `--folder` out of the words. @param {string[]} words */
+function chooseFolder(words) {
+    const at = words.indexOf("--folder");
+    if (at < 0) return resolve(process.env.NFOX_HOME || join(homedir(), "nfox"));
+    const [, path] = words.splice(at, 2);
+    if (!path) stop("say which folder: nfox --folder <folder>");
+    if (!statSync(path, { throwIfNoEntry: false })?.isDirectory()) stop(`there is no folder "${path}"`);
+    return resolve(path);
+}
+
+const words = process.argv.slice(2);
+// `nfox site` is told its folder in its own way.
+const folder = chooseFolder(words[0] === "site" ? [] : words);
+const [first, ...rest] = words;
 
 const HELP = `nfox                          opens nfox
 nfox <page>                   plays a page: its name, the path of its file, a share link,
@@ -33,19 +52,15 @@ nfox site <folder> <site>     makes a site of a folder of pages, that opens on t
 nfox site --title <text> …    the same, with a title
 
 Your pages are files in ${folder}. Write them in any editor: a page that is
-open plays again as soon as its file is saved. NFOX_HOME names another folder.
+open plays again as soon as its file is saved. For another folder, add
+--folder <folder> to any command but site: nfox --folder . is the one you are in.
+NFOX_HOME names the one to use when --folder is not there.
 `;
 
 const pages = new URL("../../pages/", import.meta.url);
 /** @type {string[]} */
 const names = JSON.parse(readFileSync(new URL("index.json", pages), "utf8"));
 const examples = names.map(name => ({ name, text: readFileSync(new URL(`${encodeURIComponent(name)}.js`, pages), "utf8") }));
-
-/** @param {string} message @returns {never} */
-const stop = message => {
-    process.stderr.write(`nfox: ${message}\n`);
-    process.exit(1);
-};
 
 /**
  * Finds the page that someone names: a file, then a page of the folder, then an example.
@@ -57,7 +72,7 @@ function find(name, store) {
     const path = resolve(name);
     const page = fromFileName(basename(path));
     if (page !== null && existsSync(path)) {
-        if (dirname(path) === resolve(folder)) return { own: page };
+        if (dirname(path) === folder) return { own: page };
         let last = readText(path);
         const read = () => {
             // An editor may take the file away for a moment.
@@ -248,7 +263,6 @@ async function run(name) {
     frame();
 }
 
-const [first, ...rest] = process.argv.slice(2);
 if (first === "--help" || first === "-h" || first === "help") process.stdout.write(HELP);
 else if (first === "share") await share(rest);
 else if (first === "import") importXbin(rest);

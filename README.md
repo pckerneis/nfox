@@ -43,6 +43,15 @@ npx github:pckerneis/nfox https://github.com/someone/pages/blob/main/night.js
 
 Your pages are files in the folder `nfox` of your home. Write them in any editor: a page that is open plays again as soon as its file is saved. In kitty and Ghostty, nfox has its own font, to the pixel, and knows when a key is let go. For sound, it needs a program that plays it: `paplay`, `aplay`, or those of sox or ffmpeg.
 
+To work in another folder, name it, from where you are:
+
+```
+nfox --folder .                  # the folder you are in
+nfox --folder ./pages night      # plays the page "night" of the folder "pages"
+```
+
+nfox also keeps there what pages remember, in `.memory`, and two files for editors, `nfox.d.ts` and `jsconfig.json`.
+
 ## A page from a drawing
 
 ```
