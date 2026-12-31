@@ -8,13 +8,14 @@ import { basename, dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { quickjs } from "../node/quickjs.js";
 import { kindOfLink, LONG_LINK, MAX_LINK, makeLink } from "../shell/link.js";
-import { fromFileName } from "../shell/names.js";
+import { freeName, fromFileName, toFileName, toName } from "../shell/names.js";
 import { Shell } from "../shell/shell.js";
 import { openFolder, readText, stampOf } from "./folder.js";
 import { makeSite } from "./site.js";
 import { Speaker } from "./speaker.js";
 import { Terminal } from "./terminal.js";
 import { fetchPage, isWeb } from "./web.js";
+import { fromXbin } from "./xbin.js";
 
 /** @import { Source } from "../shell/shell.js" */
 
@@ -27,6 +28,7 @@ nfox <page>                   plays a page: its name, the path of its file, a sh
                               or the https:// address of its file, on GitHub for example
 nfox share <page>             writes the share link of a page
 nfox share --password <page>  the same, with a password
+nfox import <file.xb>         makes a page of a drawing in XBIN, and keeps it with yours
 nfox site <folder> <site>     makes a site of a folder of pages, that opens on the page "home"
 nfox site --title <text> …    the same, with a title
 
@@ -149,6 +151,24 @@ function site(words) {
     }
 }
 
+/** Makes a page of an XBIN file (T18). @param {string[]} words */
+function importXbin(words) {
+    const [file, ...others] = words;
+    if (!file || others.length > 0) stop("say which file: nfox import <file.xb>");
+    try {
+        const { text, notes } = fromXbin(readFileSync(file));
+        const store = openFolder(folder);
+        const wanted = toName(basename(file).replace(/\.xb$/i, ""));
+        const name = freeName(wanted.trim() === "" ? "drawing" : wanted, store.has);
+        const path = join(folder, toFileName(name));
+        if (!store.write(name, text)) stop(`${path} cannot be written`);
+        for (const note of notes) process.stderr.write(`nfox: ${note}\n`);
+        process.stdout.write(`${path}\n`);
+    } catch (error) {
+        stop(`${file}: ${/** @type {Error} */ (error).message}`);
+    }
+}
+
 /** @param {string | undefined} name What to open. */
 async function run(name) {
     if (!process.stdin.isTTY || !process.stdout.isTTY) stop("it needs a terminal");
@@ -231,6 +251,7 @@ async function run(name) {
 const [first, ...rest] = process.argv.slice(2);
 if (first === "--help" || first === "-h" || first === "help") process.stdout.write(HELP);
 else if (first === "share") await share(rest);
+else if (first === "import") importXbin(rest);
 else if (first === "site") site(rest);
 else if (first?.startsWith("-") || rest.length > 0) stop(`this is not a command\n\n${HELP}`);
 else await run(first);

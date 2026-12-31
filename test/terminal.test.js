@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { inflateSync } from "node:zlib";
+import { VGA } from "../src/engine/colours.js";
 import { readLink } from "../src/shell/link.js";
 import { Screen } from "../src/shell/screen.js";
 import { CharacterPainter, nearest256 } from "../src/terminal/characters.js";
@@ -15,6 +16,8 @@ import { InputReader } from "../src/terminal/input.js";
 import { makeSite } from "../src/terminal/site.js";
 import { Speaker } from "../src/terminal/speaker.js";
 import { fetchPage, isWeb } from "../src/terminal/web.js";
+import { fromXbin } from "../src/terminal/xbin.js";
+import { colours, lines, open } from "./play.js";
 
 /** @param {...string} parts What comes, one after the other. */
 const read = (...parts) => {
@@ -227,6 +230,91 @@ test("T17: a page opens from the address of its file", async () => {
         /reached/,
     );
     assert.deepEqual(["https://a.example", "http://a.example", "night", "./night.js"].map(isWeb), [true, true, false, false]);
+});
+
+/**
+ * An XBIN file.
+ * @param {number} columns
+ * @param {number} rows
+ * @param {number} flags 1 for a palette, 2 for a font, 4 when it is compressed, 8 without blinking, 16 for 512 characters.
+ * @param {...ArrayLike<number>} parts
+ */
+const xbin = (columns, rows, flags, ...parts) =>
+    Uint8Array.from([
+        ...[88, 66, 73, 78, 26, columns & 255, columns >> 8, rows & 255, rows >> 8, 16, flags],
+        ...parts.flatMap(part => Array.from(part)),
+    ]);
+/** What the picture of a page is. @param {Uint8Array} file */
+const imported = file => {
+    const engine = open(fromXbin(file).text);
+    return { engine, shown: lines(engine), ...engine.last };
+};
+
+test("T18: an XBIN file gives its characters and its colours", () => {
+    const { engine, shown, columns, rows } = imported(xbin(3, 2, 8, [1, 0x9e, 42, 7, 47, 7, 0, 0x17, 255, 0x0c, 219, 4]));
+    assert.deepEqual([shown, columns, rows], [["☺*/", "  █"], 40, 2]);
+    assert.deepEqual(
+        [colours(engine, 3), colours(engine, 3, 1)],
+        [
+            [0x9e, 7, 7],
+            [0x17, 7, 4],
+        ],
+    );
+    // The size stays, even when nothing is on the right nor at the bottom.
+    const wide = imported(xbin(90, 3, 8, Array(90 * 3 * 2).fill(0)));
+    assert.deepEqual([wide.columns, wide.rows], [90, 3]);
+});
+
+test("T18: a compressed XBIN file gives the same page", () => {
+    const plain = [65, 1, 66, 2, 67, 3, 67, 4, 68, 5, 69, 5, 70, 6, 70, 6];
+    const packed = [0x01, 65, 1, 66, 2, 0x41, 67, 3, 4, 0x81, 5, 68, 69, 0xc1, 70, 6];
+    assert.equal(fromXbin(xbin(8, 1, 12, packed)).text, fromXbin(xbin(8, 1, 8, plain)).text);
+    assert.throws(() => fromXbin(xbin(7, 1, 12, packed)), /damaged/);
+});
+
+test("T18: the colours that are not those of the VGA are in palette", () => {
+    const palette = VGA.flat();
+    palette.splice(18, 3, 63, 33, 0);
+    const { text, notes } = fromXbin(xbin(1, 1, 11, palette, FONT, [65, 6]));
+    assert.deepEqual([text.match(/palette.*/g), notes], [["palette[6] = [63, 33, 0]"], []]);
+    assert.equal(open(text).mistake, null);
+});
+
+test("T18: cells that blink do so in the code of the page", () => {
+    const cells = [65, 0x9e, 66, 0x1e];
+    const { engine, shown } = imported(xbin(2, 1, 0, cells));
+    assert.deepEqual([shown, colours(engine, 2)], [["AB"], [0x1e, 0x1e]]);
+    assert.deepEqual([lines(engine, 2048), colours(engine, 2)], [[" B"], [0x1e, 0x1e]]);
+    assert.deepEqual(lines(engine, 4096), ["AB"]);
+});
+
+test("T18: what nfox cannot show is told", () => {
+    const { text, notes } = fromXbin(xbin(2, 1, 26, new Uint8Array(512 * 16), [65, 0x0f, 66, 0x02]));
+    assert.deepEqual(lines(open(text)), ["?B"]);
+    assert.match(notes.join(), /512.*font/);
+    assert.throws(() => fromXbin(new TextEncoder().encode("a drawing, not a screen")), /not an XBIN/);
+    assert.throws(() => fromXbin(xbin(2, 1, 8, [65, 7, 66])), /end of the file/);
+    assert.throws(() => fromXbin(xbin(201, 1, 8)), /200 columns/);
+    assert.throws(() => fromXbin(xbin(0, 0, 8)), /no picture/);
+});
+
+test("T18: the command keeps the page in the folder, and replaces none", () => {
+    inFolder(folder => {
+        const file = join(folder, "a #1.XB");
+        writeFileSync(file, xbin(1, 1, 8, [65, 7]));
+        /** @param {...string} words */
+        const run = (...words) =>
+            spawnSync(process.execPath, [new URL("../src/terminal/main.js", import.meta.url).pathname, "import", ...words], {
+                env: { ...process.env, NFOX_HOME: join(folder, "home") },
+                encoding: "utf8",
+            });
+        for (const name of ["a -1.js", "a -1 2.js"]) {
+            const path = join(folder, "home", name);
+            assert.equal(run(file).stdout, `${path}\n`);
+            assert.equal(readFileSync(path, "utf8"), "/* nfox 1 */\n/* drawing\nA\n*/\n");
+        }
+        assert.deepEqual([run().status, run(join(folder, "nowhere.xb")).status], [1, 1]);
+    });
 });
 
 test("T14: editors find the types of a page in the folder, and they have all the names", () => {

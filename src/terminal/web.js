@@ -2,7 +2,7 @@
 
 import { readWeb } from "../engine/address.js";
 import { MAX_TEXT } from "../shell/link.js";
-import { fromFileName, wrongName } from "../shell/names.js";
+import { fromFileName, toName, wrongName } from "../shell/names.js";
 
 const PATIENCE = 20_000;
 
@@ -21,8 +21,7 @@ function nameAt(address) {
     } catch {
         // It is kept as it is written.
     }
-    const name = (fromFileName(last) ?? last).replace(/[/#?%\\:]/g, "-");
-    const short = [...name].slice(0, 40).join("");
+    const short = toName(fromFileName(last) ?? last);
     return wrongName(short) === null ? short : [...hostname].slice(0, 40).join("");
 }
 
