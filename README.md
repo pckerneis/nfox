@@ -34,6 +34,13 @@ nfox             # opens nfox
 nfox --help      # the other commands
 ```
 
+It can also be started without installing it, on one of your pages or on one that is on the web:
+
+```
+npx github:pckerneis/nfox
+npx github:pckerneis/nfox https://github.com/someone/pages/blob/main/night.js
+```
+
 Your pages are files in the folder `nfox` of your home. Write them in any editor: a page that is open plays again as soon as its file is saved. In kitty and Ghostty, nfox has its own font, to the pixel, and knows when a key is let go. For sound, it needs a program that plays it: `paplay`, `aplay`, or those of sox or ffmpeg.
 
 ## A site of your own
