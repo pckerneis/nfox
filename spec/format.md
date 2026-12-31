@@ -49,7 +49,7 @@ The first comment says what the page is. The next one is its drawing: a square, 
 | `author` | who made the page, as they want to be called |
 | `description` | what the page is, on one line or more |
 
-- **F35** The header changes nothing in the way a page plays, and the code cannot read it. nfox never fills it nor changes what it says, in a remix either.
+- **F35** The header changes nothing in the way a page plays, and the code cannot read it. nfox never fills it nor changes what it says, in a remix either. Only the command that makes a page out of a drawing (T18) fills the header of that new page.
 - **F36** What the header says is not checked. Who published a page is told by its address (P1), never by `author`. The name of a page (F2) and its tags (P11) are not in the header: a field `name`, `title` or `tags` has no effect.
 
 ## The drawing

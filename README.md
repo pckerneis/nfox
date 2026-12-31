@@ -49,7 +49,7 @@ Your pages are files in the folder `nfox` of your home. Write them in any editor
 nfox import night.xb
 ```
 
-This makes a page of an XBIN file, drawn in an editor such as Moebius or PabloDraw, and writes where it is. Add code to it, and it comes to life.
+This makes a page of an XBIN file, drawn in an editor such as Moebius or PabloDraw, with its author and its title when the file has them, and writes where it is. Add code to it, and it comes to life.
 
 ## A site of your own
 
