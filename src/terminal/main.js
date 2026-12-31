@@ -51,7 +51,8 @@ nfox import <file.xb>         makes a page of a drawing in XBIN, and keeps it wi
 nfox site <folder> <site>     makes a site of a folder of pages, that opens on the page "home"
 nfox site --title <text> …    the same, with a title
 nfox site --font-size <n> …   the same, with larger characters: 16 is the usual size, 64 the most
-                              both can be kept in site.json, next to the pages
+nfox site --min-columns <n> … the same, with characters small enough for n columns on any screen
+                              all three can be kept in site.json, next to the pages
 
 Your pages are files in ${folder}. Write them in any editor: a page that is
 open plays again as soon as its file is saved. For another folder, add
@@ -164,12 +165,19 @@ function site(words) {
         return value || stop(`say what follows ${name}`);
     };
     const title = take("--title");
-    const size = take("--font-size");
+    /** @param {string} name */
+    const takeNumber = name => {
+        const value = take(name);
+        return value === undefined ? undefined : Number(value);
+    };
+    const fontSize = takeNumber("--font-size");
+    const minColumns = takeNumber("--min-columns");
     const [from, to, ...others] = words;
     if (!from || !to || others.length > 0) stop("say which pages and where: nfox site <folder> <site>");
     try {
-        const { names, ...used } = makeSite(from, to, { title, fontSize: size === undefined ? undefined : Number(size) });
+        const { names, ...used } = makeSite(from, to, { title, fontSize, minColumns });
         process.stdout.write(`${to} has ${names.join(", ")}\ntitle: ${used.title}\nfont size: ${used.fontSize}\n`);
+        if (used.minColumns !== undefined) process.stdout.write(`least columns: ${used.minColumns}\n`);
     } catch (error) {
         stop(/** @type {Error} */ (error).message);
     }

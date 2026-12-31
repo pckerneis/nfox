@@ -105,17 +105,38 @@ test("E8: only the zoom of the browser changes the size of characters", () => {
 });
 
 test("E21: the author of a site chooses the size of characters, that a small screen lowers", () => {
-    assert.deepEqual(
-        [16, 24, 32, 100].map(size => sizeFor(size, 1080)),
-        [16, 24, 32, 36],
-    );
-    assert.equal(sizeFor(100, 4000), 64);
-    assert.equal(sizeFor(32, 390), 16);
-    assert.equal(sizeFor(32, 720), 24);
+    /** @param {number} size @param {number} side */
+    const on = (size, side) => sizeFor(size, { side, ratio: 1 });
+    assert.deepEqual([on(16, 1080), on(24, 1080), on(32, 1080), on(100, 1080)], [16, 24, 32, 36]);
+    assert.deepEqual([on(100, 4000), on(32, 390), on(32, 720)], [64, 16, 24]);
     const desk = { width: 1280, height: 800, seen: 800, ratio: 1, size: 32 };
     assert.deepEqual(layOut(false, desk), { columns: 80, rows: 25, scale: 2 });
     assert.equal(layOut(false, { ...desk, ratio: 2 }).scale, 4);
     assert.equal(layOut(false, { ...desk, ratio: 2, size: 24 }).scale, 3);
+});
+
+test("E21: every screen shows the columns that the author of a site asks for", () => {
+    /** @param {number} width @param {number} ratio @param {number} columns */
+    const seen = (width, ratio, columns) => {
+        const size = sizeFor(24, { side: width, ratio }, columns);
+        return layOut(false, { width: Math.floor(width * ratio), height: 2000, seen: 2000, ratio, size }).columns;
+    };
+    assert.deepEqual(
+        [20, 40, 48, 50, 80].map(columns => seen(390, 3, columns)),
+        [29, 48, 48, 73, 146],
+    );
+    for (const [width, ratio] of [
+        [360, 3],
+        [412, 2.625],
+        [768, 2],
+        [1366, 1],
+        [1440, 2],
+    ])
+        for (const columns of [20, 45, 60, 80])
+            if (width * ratio >= columns * 8) assert.ok(seen(width, ratio, columns) >= columns, `${width} ${ratio} ${columns}`);
+    // A large screen keeps the size that was chosen, and one with too few pixels gets the smallest.
+    assert.equal(sizeFor(24, { side: 1440, ratio: 2 }, 48), 24);
+    assert.equal(sizeFor(24, { side: 390, ratio: 1 }, 80), 16);
 });
 
 test("E10: buttons are under the page, or on both sides of it, and a finger finds them", () => {

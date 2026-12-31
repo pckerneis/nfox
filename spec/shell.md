@@ -18,7 +18,7 @@ The shell does as little as possible: it lists pages, plays them, asks the perso
 - **E7** Without a network, nfox opens, and the pages of the device can be played.
 - **E18** Lists and questions are 60 columns wide at most, in the middle of the screen, as a page is. A narrower screen is filled, except one column on each side. A list that is too high scrolls under its title, with a bar (E22).
 - **E19** A site made of one's own pages (T16) opens on its page `home`. Escape leads from there to the list, where these pages take the place of the examples.
-- **E21** The author of such a site can choose how high its characters are, from 16 to 64 pixels of the browser. It is 16 when they do not. On a screen too small for 60 columns of that size, the shorter side counting, characters are smaller, as far as 16: a phone shows as much of a page as on any other site.
+- **E21** The author of such a site can choose how high its characters are, from 16 to 64 pixels of the browser. It is 16 when they do not. On a screen too narrow for 60 columns of that size, characters are smaller, as far as 16: a phone shows as much of a page as on any other site. The author can also say how many columns every screen shows at least, from 20 to 200. Characters are then as small as it takes, even less than 16, but never less than one pixel of the screen for one of the font. As the font is enlarged by whole numbers, more columns than that are often seen. What counts is the width of the screen, not of the window, and the shorter side of a touch screen, so that turning it changes nothing. The zoom of the browser can then show fewer columns.
 
 ## Playing
 
