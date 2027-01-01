@@ -1,6 +1,8 @@
 // Plays sound with a program of the computer, since Node plays none (T7).
 
 import { spawn } from "node:child_process";
+import { RATE as BYTES } from "../engine/engine.js";
+import { AHEAD } from "../shell/play.js";
 import { Sound } from "../shell/sound.js";
 
 /** @import { ChildProcess } from "node:child_process" */
@@ -13,6 +15,8 @@ const RATE = 48000;
  */
 const WAITING = { ffplay: { least: 180, most: 200 } };
 const USUAL = { least: 60, most: 100 };
+/** What a page that starts plays at once, in milliseconds. */
+const BLOCK = (AHEAD * 1000) / BYTES;
 /** How often it is looked at, in milliseconds. */
 const LOOK_EVERY = 20;
 /** A program that says something is running. It then has this time to be ready, in milliseconds. */
@@ -86,6 +90,8 @@ export class Speaker {
         this.allowed = TOO_LATE;
         /** @private What waits to be heard. */
         this.waiting = USUAL;
+        /** @private Whether what comes next is the start of a page, which is not cut. */
+        this.isFirst = false;
         /** @private Since when the program takes nothing. @type {number | null} */
         this.stuckAt = null;
         /** @private How many times the same program was started again. */
@@ -184,6 +190,23 @@ export class Speaker {
     }
 
     /**
+     * For a page that starts: `Infinity` while what is played would be lost (C12). Then the first block is played whole, after
+     * the silence that waits, and the page waits until no more than usual is ahead of it.
+     */
+    open() {
+        if (this.next === 0) this.start();
+        // Without enough silence ahead, there would be a hole after the first block.
+        this.look();
+        if (!this.program) return 0;
+        const { most } = this.waiting;
+        const ahead = Math.max(0, this.endsAt - this.now());
+        if (!this.isOpen || ahead > most) return Infinity;
+        this.isFirst = true;
+        // Just under the most, or what follows would be cut.
+        return Math.max(0, ahead + BLOCK - (most - 1));
+    }
+
+    /**
      * What a program is given waits its turn, and nothing takes it back. So what is given while the program starts, or
      * twice when a page starts again, would make all that follows late: it is not given.
      * @param {Uint8Array} bytes
@@ -196,7 +219,8 @@ export class Speaker {
         const { least, most } = this.waiting;
         const start = Math.max(now, this.endsAt);
         const waiting = start - now + (samples.length * 1000) / RATE;
-        const cut = waiting > most ? Math.min(samples.length, Math.ceil(((waiting - least) * RATE) / 1000)) : 0;
+        const cut = waiting > most && !this.isFirst ? Math.min(samples.length, Math.ceil(((waiting - least) * RATE) / 1000)) : 0;
+        this.isFirst = false;
         const kept = samples.subarray(cut);
         // With nothing ahead, the next late picture would leave a hole.
         const before = start === now ? Math.max(0, Math.round((least * RATE) / 1000) - kept.length) : 0;

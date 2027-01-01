@@ -113,6 +113,7 @@ const shell = new Shell({
         return true;
     },
     play: bytes => speaker.play(bytes),
+    open: () => speaker.open(),
     home,
     notes: storage ? [] : ["this browser keeps nothing: your pages will be lost"],
     quit: null,

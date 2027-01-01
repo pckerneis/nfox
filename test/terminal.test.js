@@ -498,6 +498,50 @@ test("T7, T15 sound that starts late, or starts again, does not make the rest la
     assert.ok(milliseconds >= 1100 && milliseconds <= 1200, `${milliseconds} ms were given`);
 });
 
+test("C12, T7 a page that starts is given whole to the program, without a hole", async context => {
+    const folder = mkdtempSync(join(tmpdir(), "nfox-"));
+    const heard = join(folder, "heard");
+    const path = process.env.PATH;
+    writeFileSync(join(folder, "ffplay"), `#!/bin/sh\nexec /bin/cat > "${heard}"\n`, { mode: 0o755 });
+    process.env.PATH = folder;
+    let now = 0;
+    const speaker = new Speaker(
+        () => {},
+        () => now,
+    );
+    context.after(() => {
+        process.env.PATH = path;
+        speaker.stop();
+        rmSync(folder, { recursive: true });
+    });
+    assert.equal(speaker.open(), Infinity);
+    while (!speaker.program?.spawnargs.includes("-nodisp")) await new Promise(resolve => setTimeout(resolve, 5));
+    const { program } = speaker;
+    now = 1000;
+    assert.equal(speaker.open(), Infinity);
+    // The loudspeakers open, and little silence is left.
+    speaker.hear("ffplay", `  ${((speaker.given - 50) / 1000).toFixed(2)} M-A:  0.000 fd=   0\r`);
+    const wait = speaker.open();
+    assert.ok(wait >= 0 && wait <= 100, `${wait}`);
+    // A sound of half a second: it changes all the time, so that none of it is silence.
+    const bytes = Uint8Array.from({ length: 8000 }, (_, i) => (i < 4000 ? 28 + ((i >> 2) % 2) * 200 : 128));
+    speaker.play(bytes.subarray(0, 800));
+    now += wait;
+    for (let at = 800; at < 8000; at += 128) {
+        now += 16;
+        speaker.look();
+        speaker.play(bytes.subarray(at, at + 128));
+        await isRead(speaker);
+    }
+    const done = new Promise(resolve => program?.once("close", resolve));
+    program?.stdin?.end();
+    await done;
+    const data = readFileSync(heard);
+    const loud = Array.from({ length: data.length / 2 }, (_, i) => i).filter(i => Math.abs(data.readInt16LE(2 * i)) > 3000);
+    const milliseconds = ((loud.at(-1) ?? 0) - loud[0]) / 48;
+    assert.ok(Math.abs(milliseconds - 500) < 2, `${milliseconds} ms were heard`);
+});
+
 test("T15 what a program says it has not played yet is made up for", async context => {
     const folder = mkdtempSync(join(tmpdir(), "nfox-"));
     const path = process.env.PATH;

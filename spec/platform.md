@@ -131,7 +131,7 @@ A cyberspace built by those who live in it: everyone has a space, pages lead to 
 - **T4** The site and the terminal behave the same. Only the performance of the device can make a difference.
 - **T5** Same page, same start, same gestures at the same moments: both give the same characters, the same colours and the same bytes of sound. A shared test checks it. The start is the date and its time zone, the seed of `Math.random`, the memory (K1), the page that was handed to it (O3), what the link says (P7), and the answers to searches with the time `t` when each arrived (R9).
 - **T6** All that the site does can be done in the terminal: play, draw, code, publish. A feature is finished only when it is in both.
-- **T7** The terminal plays sound, at 8 kHz like the site (C10), with a program of the computer. What a page plays while this program starts is not heard, and does not make the rest late. A program that stops playing is started again.
+- **T7** The terminal plays sound, at 8 kHz like the site (C10), with a program of the computer. A page that opens waits for this program to start (C12). What a page plays while the program starts again is not heard, and does not make the rest late. A program that stops playing is started again.
 - **T8** Pressing, holding and releasing a button work as on the site, in terminals that report the release of a key.
 - **T9** Drawings use the font of nfox, to the pixel, in terminals that show images. Elsewhere, that of the terminal.
 - **T10** When a terminal does not allow T8 or T9, nfox comes as close as it can, says so at the start, and names terminals that do.

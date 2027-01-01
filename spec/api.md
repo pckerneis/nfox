@@ -63,7 +63,7 @@ The form of a name says what it is for:
 
 ## Time
 
-- **N3** `t` is the clock of a page. It is a whole number that counts 8000 a second, from 0 when the page is opened. `Date` (J3) follows it. It waits while the page is out of sight or the device asleep, after one second at most.
+- **N3** `t` is the clock of a page. It is a whole number that counts 8000 a second, from 0 when the page is opened. `Date` (J3) follows it. It waits while the page is out of sight or the device asleep, after one second at most. It also waits at 0 while the sound of the page opens (C12).
 - **N4** The code runs once, from top to bottom, when the page is opened. Nothing is kept from the time before, except `memory`. While a page is being edited, the code runs again at each change, and `t` goes on.
 - **N5** For each picture, nfox runs in this order: `every`, `show`, `ink`, `palette`. Then the cursor moves on. `every` stands here for the functions given to `every`, and so on. Those of `show` and `ink` are called in the order of the drawing, left to right then down, and those of `""` last, in the same order. Those of `palette` are called from colour 0 to 15.
 - **N6** The number of pictures per second depends on the device. A function given to `show`, `ink` or `palette` should only compute, from `t` and from what `every`, `touch` and `drag` have changed.
