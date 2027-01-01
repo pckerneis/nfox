@@ -11,6 +11,7 @@ import { kindOfLink, LONG_LINK, MAX_LINK, makeLink } from "../shell/link.js";
 import { freeName, fromFileName, toFileName, toName } from "../shell/names.js";
 import { Shell } from "../shell/shell.js";
 import { openFolder, readText, stampOf } from "./folder.js";
+import { preview } from "./preview.js";
 import { makeSite } from "./site.js";
 import { Speaker } from "./speaker.js";
 import { Terminal } from "./terminal.js";
@@ -38,9 +39,12 @@ function chooseFolder(words) {
 }
 
 const words = process.argv.slice(2);
-// `nfox site` is told its folder in its own way.
-const folder = chooseFolder(words[0] === "site" ? [] : words);
+// `nfox site` and `nfox serve` are told their folder in their own way.
+const folder = chooseFolder(["site", "serve"].includes(words[0]) ? [] : words);
 const [first, ...rest] = words;
+
+/** Not the one of `npm start`: a browser keeps what pages remember by address. */
+const PORT = 8001;
 
 const HELP = `nfox                          opens nfox
 nfox <page>                   plays a page: its name, the path of its file, a share link,
@@ -53,10 +57,12 @@ nfox site --title <text> …    the same, with a title
 nfox site --font-size <n> …   the same, with larger characters: 16 is the usual size, 64 the most
 nfox site --min-columns <n> … the same, with characters small enough for n columns on any screen
                               all three can be kept in site.json, next to the pages
+nfox serve <folder>           shows that site on this computer, and follows what you save.
+                              It takes the same options, and --port <n>: ${PORT} is the usual one
 
 Your pages are files in ${folder}. Write them in any editor: a page that is
 open plays again as soon as its file is saved. For another folder, add
---folder <folder> to any command but site: nfox --folder . is the one you are in.
+--folder <folder> to any command but site and serve: nfox --folder . is the one you are in.
 NFOX_HOME names the one to use when --folder is not there.
 `;
 
@@ -155,31 +161,61 @@ function visit(address) {
     });
 }
 
+/** Takes an option out of the words. @param {string[]} words @param {string} name */
+function take(words, name) {
+    const at = words.indexOf(name);
+    if (at < 0) return undefined;
+    const [, value] = words.splice(at, 2);
+    return value || stop(`say what follows ${name}`);
+}
+
+/** @param {string[]} words @param {string} name */
+function takeNumber(words, name) {
+    const value = take(words, name);
+    return value === undefined ? undefined : Number(value);
+}
+
+/** Takes the settings of a site out of the words (T16). @param {string[]} words */
+const takeSettings = words => ({
+    title: take(words, "--title"),
+    fontSize: takeNumber(words, "--font-size"),
+    minColumns: takeNumber(words, "--min-columns"),
+});
+
 /** @param {string[]} words */
 function site(words) {
-    /** Takes an option out of the words. @param {string} name */
-    const take = name => {
-        const at = words.indexOf(name);
-        if (at < 0) return undefined;
-        const [, value] = words.splice(at, 2);
-        return value || stop(`say what follows ${name}`);
-    };
-    const title = take("--title");
-    /** @param {string} name */
-    const takeNumber = name => {
-        const value = take(name);
-        return value === undefined ? undefined : Number(value);
-    };
-    const fontSize = takeNumber("--font-size");
-    const minColumns = takeNumber("--min-columns");
+    const told = takeSettings(words);
     const [from, to, ...others] = words;
     if (!from || !to || others.length > 0) stop("say which pages and where: nfox site <folder> <site>");
     try {
-        const { names, ...used } = makeSite(from, to, { title, fontSize, minColumns });
+        const { names, ...used } = makeSite(from, to, told);
         process.stdout.write(`${to} has ${names.join(", ")}\ntitle: ${used.title}\nfont size: ${used.fontSize}\n`);
         if (used.minColumns !== undefined) process.stdout.write(`least columns: ${used.minColumns}\n`);
     } catch (error) {
         stop(/** @type {Error} */ (error).message);
+    }
+}
+
+/** Shows a site while it is written (T20). @param {string[]} words */
+async function serve(words) {
+    const told = takeSettings(words);
+    const port = takeNumber(words, "--port") ?? PORT;
+    if (!Number.isInteger(port) || port < 1 || port > 65535) stop("a port is a whole number from 1 to 65535");
+    const [from, ...others] = words;
+    if (!from || others.length > 0) stop("say which pages: nfox serve <folder>");
+    let isWrong = false;
+    /** @param {string | null} problem */
+    const tell = problem => {
+        if (problem !== null) process.stderr.write(`nfox: ${problem}\n`);
+        else if (isWrong) process.stdout.write("the site is shown as it is now\n");
+        isWrong = problem !== null;
+    };
+    try {
+        const { address } = await preview(from, { port, told, tell });
+        process.stdout.write(`${from} is at ${address}\nIt follows what you save. Ctrl+C stops it.\n`);
+    } catch (error) {
+        const { code, message } = /** @type {NodeJS.ErrnoException} */ (error);
+        stop(code === "EADDRINUSE" ? `something else is at port ${port}: choose another one with --port` : message);
     }
 }
 
@@ -284,5 +320,6 @@ if (first === "--help" || first === "-h" || first === "help") process.stdout.wri
 else if (first === "share") await share(rest);
 else if (first === "import") importXbin(rest);
 else if (first === "site") site(rest);
+else if (first === "serve") await serve(rest);
 else if (first?.startsWith("-") || rest.length > 0) stop(`this is not a command\n\n${HELP}`);
 else await run(first);

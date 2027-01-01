@@ -66,7 +66,15 @@ This makes a page of an XBIN file, drawn in an editor such as Moebius or PabloDr
 nfox site --title "My site" pages site
 ```
 
-This makes, in the folder `site`, a site of the pages of the folder `pages`. It opens on the page named `home`, and needs nothing but a host of files, such as GitHub Pages. When both folders are `pages` and `.`, the pages are used where they are: run the command again only after a page is added, renamed or removed, a setting changes, or nfox itself does.
+This makes, in the folder `site`, a site of the pages of the folder `pages`. It opens on the page named `home`, and needs nothing but a host of files, such as GitHub Pages. To see it while you write it:
+
+```
+nfox serve pages
+```
+
+It is then at http://localhost:8001/, and a page that is open there plays again as soon as its file is saved. Nothing is written in your folders. `--port` chooses another port.
+
+When both folders of `nfox site` are `pages` and `.`, the pages are used where they are: run the command again only after a page is added, renamed or removed, a setting changes, or nfox itself does.
 
 Settings are kept in a file `site.json`, in the folder of the pages:
 
@@ -74,7 +82,7 @@ Settings are kept in a file `site.json`, in the folder of the pages:
 { "title": "My site", "fontSize": 24, "minColumns": 48 }
 ```
 
-The options `--title`, `--font-size` and `--min-columns` do the same for one time, and win over the file. `fontSize` is the height of characters, 16 when it is not there. Any whole number from 16 to 64 will do, but the font is only enlarged by whole numbers of pixels of the screen: 24 gives 32 on a screen of ordinary density, and 24 on one twice as dense. Phones keep the usual size when larger characters would leave less than 60 columns.
+The options `--title`, `--font-size` and `--min-columns`, of both commands, do the same for one time, and win over the file. `fontSize` is the height of characters, 16 when it is not there. Any whole number from 16 to 64 will do, but the font is only enlarged by whole numbers of pixels of the screen: 24 gives 32 on a screen of ordinary density, and 24 on one twice as dense. Phones keep the usual size when larger characters would leave less than 60 columns.
 
 `minColumns`, from 20 to 200, chooses for narrow screens instead: characters are `fontSize` high where that leaves so many columns, and smaller elsewhere. As the font is enlarged by whole numbers, a phone goes by steps. One that is 390 pixels wide and three times as dense can show 36, 48, 73 or 146 columns, for example: 48 gives 48, and 50 gives 73, with characters a third smaller.
 
