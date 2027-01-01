@@ -33,7 +33,7 @@ import { Screen } from "./screen.js";
  * @typedef {object} Device
  * @property {WebAssembly.Module} module QuickJS.
  * @property {Store} store
- * @property {{ name: string, text: string }[]} examples
+ * @property {{ name: string, text: string }[]} examples Their text changes in the preview of a site (T20).
  * @property {(pad: boolean) => Grid} grid How many cells the screen has. With `pad`, there is to be room for buttons.
  * @property {boolean} [touch] Whether the person uses fingers.
  * @property {() => number} now A clock that never goes back, in milliseconds.
@@ -52,7 +52,7 @@ import { Screen } from "./screen.js";
  * @property {string} name
  * @property {string} memory The name under which it keeps things.
  * @property {() => string} read
- * @property {() => number | null} [stamp]
+ * @property {() => number | string | null} [stamp]
  *
  * @typedef {object} Key
  * @property {string} key As browsers name it: `ArrowUp`, `Enter`, `a`…
@@ -145,8 +145,9 @@ export class Shell {
     }
 
     /** @param {{ name: string, text: string }} example @returns {Source} @private */
-    example({ name, text }) {
-        return { kind: "example", name, memory: `example:${name}`, read: () => text };
+    example(example) {
+        const { name } = example;
+        return { kind: "example", name, memory: `example:${name}`, read: () => example.text, stamp: () => example.text };
     }
 
     /** @param {string} name @param {string} [query] */

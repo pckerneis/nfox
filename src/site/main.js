@@ -262,5 +262,8 @@ const frame = () => {
 shell.start();
 await openLink();
 frame();
+const preview = document.querySelector("meta[name=nfox-preview]")?.getAttribute("content");
+// A preview follows the files of its author (T20), and has to be seen only while it is served.
+if (preview) (await import("./preview.js")).follow(preview, examples);
 // Without a network, nfox opens all the same (E7).
-if (isSecureContext) navigator.serviceWorker?.register(new URL("offline.js", HERE)).catch(() => {});
+else if (isSecureContext) navigator.serviceWorker?.register(new URL("offline.js", HERE)).catch(() => {});

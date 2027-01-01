@@ -622,6 +622,16 @@ test("T12: a page plays again when its file is saved, and its last good version 
     assert.doesNotMatch(it.last, /line/);
 });
 
+test("T20: a page of a site plays again when its text changes", () => {
+    const it = setUp({}, { a: page("######", "show('######', 'a')") });
+    it.press("Enter");
+    it.wait();
+    assert.equal(it.lines[9], "a");
+    it.device.examples[0].text = page("######", "show('######', 'b')");
+    it.wait(400);
+    assert.equal(it.lines[9], "b");
+});
+
 test("J5: while a page is edited the seed stays, and starting again draws another", () => {
     const text = page("######", "const n = Math.random(); show('######', n)");
     const it = setUp({ a: text });

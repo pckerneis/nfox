@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readPage } from "../engine/page.js";
 import { CELL, COLUMNS, SIZES } from "../shell/fit.js";
-import { fromFileName, wrongName } from "../shell/names.js";
+import { fromFileName, toFileName, wrongName } from "../shell/names.js";
 import { readText } from "./folder.js";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
@@ -63,70 +63,111 @@ function readSettings(folder) {
     }
 }
 
+/** Whether a file of the folder of pages counts for the site. @param {string} file */
+export const isOfSite = file => file === SETTINGS || fromFileName(file) !== null;
+
+/**
+ * A site, before its files are made.
+ * @typedef {object} Site
+ * @property {string} title
+ * @property {number} fontSize
+ * @property {number} [minColumns]
+ * @property {{ name: string, text: string }[]} pages The first one is `home`.
+ */
+
+/**
+ * Reads a folder of pages. Their text can have mistakes.
+ * @param {string} from
+ * @param {Settings} [told] What the command says, that wins over the file.
+ * @returns {Site}
+ */
+export function readSite(from, told = {}) {
+    const own = readSettings(from);
+    const checked = check({ ...told });
+    const pages = readdirSync(from)
+        .sort()
+        .flatMap(file => {
+            const name = fromFileName(file);
+            if (name === null) return [];
+            const wrong = wrongName(name);
+            if (wrong) throw new Error(`${file}: ${wrong}`);
+            return [{ name, text: readText(join(from, file)) }];
+        });
+    const home = pages.find(({ name }) => name === HOME);
+    if (!home) throw new Error(`a site needs a page named "${HOME}": there is no ${HOME}.js in ${from}`);
+    return {
+        title: checked.title ?? own.title ?? "nfox",
+        fontSize: checked.fontSize ?? own.fontSize ?? CELL.height,
+        minColumns: checked.minColumns ?? own.minColumns,
+        pages: [home, ...pages.filter(page => page !== home)],
+    };
+}
+
+/** What a page says of itself, if it can be read. @param {string} text */
+function describe(text) {
+    try {
+        return readPage(text).about.description;
+    } catch {
+        return undefined;
+    }
+}
+
+/**
+ * The files of a site, by their path in it.
+ * @param {Site} site
+ * @param {[name: string, value: string][]} [others] What else its `index.html` says.
+ * @returns {{ texts: Map<string, string>, copied: string[] }} Those that are made, and those of nfox that stay as they are.
+ */
+export function siteFiles({ title, fontSize, minColumns, pages }, others = []) {
+    const names = pages.map(({ name }) => name);
+    const description = (describe(pages[0].text) ?? title).replace(/\s+/g, " ");
+    /** @type {Map<string, string>} */
+    const texts = new Map();
+
+    const offline = readText(join(ROOT, "offline.js"));
+    const kept = [...offline.matchAll(/^ {4}"(.*)",$/gm)].map(([, file]) => file);
+    const copied = [...kept.filter(file => file !== "./" && file !== "manifest.json" && !file.startsWith("pages/")), ...LICENCES];
+
+    for (const { name, text } of pages) texts.set(`pages/${name}.js`, text);
+    texts.set("pages/index.json", `${JSON.stringify(names)}\n`);
+    const files = [...kept.filter(file => !/^pages\/.*\.js$/.test(file)), ...names.map(name => `pages/${encodeURIComponent(name)}.js`)];
+    texts.set("offline.js", replace(offline, /const FILES = \[[\s\S]*?\];/, `const FILES = ${JSON.stringify(files, null, 4)};`));
+    texts.set(
+        "manifest.json",
+        `${JSON.stringify({ ...JSON.parse(readText(join(ROOT, "manifest.json"))), name: title, short_name: title, description }, null, 2)}\n`,
+    );
+    let index = readText(join(ROOT, "index.html"));
+    const metas = [...Object.entries({ "nfox-home": HOME, "nfox-font-size": fontSize, "nfox-min-columns": minColumns }), ...others]
+        .flatMap(([name, value]) => (value === undefined ? [] : [`<meta name="${name}" content="${value}">`]))
+        .join("\n");
+    index = replace(index, /<title>.*<\/title>/, `<title>${toHtml(title)}</title>\n${metas}`);
+    index = replace(index, /<meta name="description" content=".*">/, `<meta name="description" content="${toHtml(description)}">`);
+    texts.set("index.html", index);
+    // GitHub Pages then gives the files as they are.
+    texts.set(".nojekyll", "");
+    return { texts, copied };
+}
+
 /**
  * @param {string} from The folder of pages.
  * @param {string} to The folder of the site. What else it holds stays.
  * @param {Settings} [told] What the command says, that wins over the file.
  * @returns {{ names: string[], title: string, fontSize: number, minColumns?: number }} The names of its pages, and the settings used.
  */
-export function makeSite(from, to, told = {}) {
-    const own = readSettings(from);
-    const checked = check({ ...told });
-    const title = checked.title ?? own.title ?? "nfox";
-    const fontSize = checked.fontSize ?? own.fontSize ?? CELL.height;
-    const minColumns = checked.minColumns ?? own.minColumns;
-    const pages = readdirSync(from)
-        .sort()
-        .flatMap(file => {
-            const name = fromFileName(file);
-            if (name === null) return [];
-            const text = readText(join(from, file));
-            try {
-                const wrong = wrongName(name);
-                if (wrong) throw new Error(wrong);
-                return [{ name, text, about: readPage(text).about }];
-            } catch (error) {
-                throw new Error(`${file}: ${/** @type {Error} */ (error).message}`);
-            }
-        });
-    const home = pages.find(({ name }) => name === HOME);
-    if (!home) throw new Error(`a site needs a page named "${HOME}": there is no ${HOME}.js in ${from}`);
-    const all = [home, ...pages.filter(page => page !== home)];
-    const names = all.map(({ name }) => name);
-    const description = (home.about.description ?? title).replace(/\s+/g, " ");
-
-    /** @param {string} file @param {string} text */
-    const write = (file, text) => {
-        const path = join(to, file);
-        mkdirSync(dirname(path), { recursive: true });
-        writeFileSync(path, text);
-    };
-
-    const offline = readText(join(ROOT, "offline.js"));
-    const kept = [...offline.matchAll(/^ {4}"(.*)",$/gm)].map(([, file]) => file);
-    for (const file of [...kept, ...LICENCES]) {
-        if (file === "./" || file === "manifest.json" || file.startsWith("pages/")) continue;
-        mkdirSync(dirname(join(to, file)), { recursive: true });
-        copyFileSync(join(ROOT, file), join(to, file));
+export function makeSite(from, to, told) {
+    const site = readSite(from, told);
+    for (const { name, text } of site.pages) {
+        try {
+            readPage(text);
+        } catch (error) {
+            throw new Error(`${toFileName(name)}: ${/** @type {Error} */ (error).message}`);
+        }
     }
-
+    const { texts, copied } = siteFiles(site);
+    for (const file of [...copied, ...texts.keys()]) mkdirSync(dirname(join(to, file)), { recursive: true });
+    for (const file of copied) copyFileSync(join(ROOT, file), join(to, file));
     // The pages may be there already: the folder of pages can be that of the site.
-    for (const { name, text } of all) write(`pages/${name}.js`, text);
-    write("pages/index.json", `${JSON.stringify(names)}\n`);
-    const files = [...kept.filter(file => !/^pages\/.*\.js$/.test(file)), ...names.map(name => `pages/${encodeURIComponent(name)}.js`)];
-    write("offline.js", replace(offline, /const FILES = \[[\s\S]*?\];/, `const FILES = ${JSON.stringify(files, null, 4)};`));
-    write(
-        "manifest.json",
-        `${JSON.stringify({ ...JSON.parse(readText(join(ROOT, "manifest.json"))), name: title, short_name: title, description }, null, 2)}\n`,
-    );
-    let index = readText(join(ROOT, "index.html"));
-    const metas = Object.entries({ home: HOME, "font-size": fontSize, "min-columns": minColumns })
-        .flatMap(([name, value]) => (value === undefined ? [] : [`<meta name="nfox-${name}" content="${value}">`]))
-        .join("\n");
-    index = replace(index, /<title>.*<\/title>/, `<title>${toHtml(title)}</title>\n${metas}`);
-    index = replace(index, /<meta name="description" content=".*">/, `<meta name="description" content="${toHtml(description)}">`);
-    write("index.html", index);
-    // GitHub Pages then gives the files as they are.
-    write(".nojekyll", "");
-    return { names, title, fontSize, minColumns };
+    for (const [file, text] of texts) writeFileSync(join(to, file), text);
+    const { pages, ...used } = site;
+    return { names: pages.map(({ name }) => name), ...used };
 }

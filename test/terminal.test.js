@@ -14,6 +14,7 @@ import { CharacterPainter, nearest256 } from "../src/terminal/characters.js";
 import { openFolder } from "../src/terminal/folder.js";
 import { FONT, toPng } from "../src/terminal/images.js";
 import { InputReader } from "../src/terminal/input.js";
+import { preview } from "../src/terminal/preview.js";
 import { makeSite } from "../src/terminal/site.js";
 import { Speaker } from "../src/terminal/speaker.js";
 import { fetchPage, isWeb } from "../src/terminal/web.js";
@@ -230,6 +231,59 @@ test("T16: a site keeps its settings next to its pages, and the command wins ove
         }
         assert.ok(!existsSync(join(folder, "none")));
     });
+});
+
+test("T20: a site is shown while it is written, and follows its files", async () => {
+    const folder = mkdtempSync(join(tmpdir(), "nfox-"));
+    /** @param {string} name @param {string} drawing */
+    const write = (name, drawing) => writeFileSync(join(folder, name), `/* nfox 1 */\n/* drawing\n${drawing}\n*/\n`);
+    write("home.js", "far");
+    write("a den.js", "den");
+    /** @type {(string | null)[]} */
+    const told = [];
+    const { address, close } = await preview(folder, { port: 0, told: { title: "Den" }, tell: problem => told.push(problem) });
+    try {
+        /** @param {string} path */
+        const get = path => fetch(new URL(path, address));
+        const index = await (await get("")).text();
+        const [, key] = /<meta name="nfox-preview" content="(\w+)">/.exec(index) ?? [];
+        assert.ok(key && index.includes("<title>Den</title>"));
+        assert.deepEqual(await (await get("pages/index.json")).json(), ["home", "a den"]);
+        assert.match(await (await get("pages/a%20den.js")).text(), /den/);
+        assert.match((await get("src/site/preview.js")).headers.get("content-type") ?? "", /javascript/);
+        for (const path of ["offline.js", "package.json", "pages/draw.js", "..%2fpackage.json", "%"])
+            assert.equal((await get(path)).status, 404, path);
+
+        const reader = (await get("changes")).body?.pipeThrough(new TextDecoderStream()).getReader();
+        /** What a browser is told next. */
+        const next = async () => {
+            let text = "";
+            while (!text.endsWith("\n\n")) text += (await reader?.read())?.value ?? assert.fail("it is closed");
+            return JSON.parse(text.slice("data: ".length));
+        };
+        assert.equal((await next()).key, key);
+        // A page with a mistake is shown too: the shell tells the mistake.
+        writeFileSync(join(folder, "home.js"), "/* nfox 1");
+        const saved = await next();
+        assert.deepEqual([saved.key, saved.pages[0]], [key, { name: "home", text: "/* nfox 1" }]);
+        write("new.js", "new");
+        const added = await next();
+        assert.notEqual(added.key, key);
+        assert.ok((await (await get("")).text()).includes(added.key));
+        // Settings that are wrong change nothing, until they are right.
+        writeFileSync(join(folder, "site.json"), "{");
+        while (!told.at(-1)) await new Promise(resolve => setTimeout(resolve, 20));
+        assert.match(told.at(-1) ?? "", /site\.json/);
+        assert.equal((await get("")).status, 200);
+        writeFileSync(join(folder, "site.json"), '{ "fontSize": 32 }');
+        assert.notEqual((await next()).key, added.key);
+        assert.ok((await (await get("")).text()).includes('<meta name="nfox-font-size" content="32">'));
+        assert.equal(told.at(-1), null);
+        assert.ok(!existsSync(join(folder, "index.html")));
+    } finally {
+        close();
+        rmSync(folder, { recursive: true });
+    }
 });
 
 test("T17: a page opens from the address of its file", async () => {
