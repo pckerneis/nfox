@@ -21,8 +21,11 @@ const BLOCK = (AHEAD * 1000) / BYTES;
 const LOOK_EVERY = 20;
 /** A program that says something is running. It then has this time to be ready, in milliseconds. */
 const SETTLE = 300;
-/** How long to wait for a program that says nothing, or never says where it is. */
-const PATIENCE = 4000;
+/**
+ * How long to wait for a program that says nothing, or never says where it is. The first start since the computer is on
+ * can take several seconds, and starting it again would only make it longer.
+ */
+const PATIENCE = 10_000;
 /** Beyond this time, in milliseconds, what a program says it has not played yet is made up for. */
 const TOO_LATE = 350;
 /** After that, how long until what it says takes it into account. */
@@ -141,7 +144,8 @@ export class Speaker {
         const now = this.now();
         const { program } = this;
         if (!program) return;
-        if ((program.stdin?.writableLength ?? 0) <= RATE / 5) this.stuckAt = null;
+        // While it starts, it may read nothing yet.
+        if (now < this.readyAt || (program.stdin?.writableLength ?? 0) <= RATE / 5) this.stuckAt = null;
         else this.stuckAt ??= now;
         if (this.stuckAt !== null && now - this.stuckAt > STUCK) {
             if (this.tries++ < TRIES) this.next--;

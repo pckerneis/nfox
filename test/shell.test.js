@@ -693,8 +693,10 @@ test("C12: a page waits for the sound of the device, and is heard from its first
     it.wait(500);
     assert.equal(it.lines[9], "0");
     assert.equal(it.heard.length, 0);
+    assert.match(it.last, /opening the sound/);
     wait = 50;
     it.wait(16);
+    assert.doesNotMatch(it.last, /opening/);
     assert.deepEqual(it.heard.slice(0, 3), [0, 1, 2]);
     const { length } = it.heard;
     it.wait(40);
@@ -707,11 +709,11 @@ test("C12: a page waits for the sound of the device, and is heard from its first
         Array.from(it.heard, (_, i) => i & 255),
     );
 
-    // Starting again waits again, for 3 seconds at most.
+    // Starting again waits again, for 10 seconds at most.
     wait = Infinity;
     it.shell.play?.again();
     it.wait();
-    it.wait(2990);
+    it.wait(9990);
     assert.equal(it.lines[9], "0");
     it.wait(10);
     it.wait(100);
