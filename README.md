@@ -72,6 +72,15 @@ nfox video --size 1080x1350 night                 # another size, in pixels
 
 This writes `night.mp4` in the folder you are in, with the sound of the page, ready for social networks. The page plays alone, as if nobody touched it. It needs the program [ffmpeg](https://ffmpeg.org/download.html): on a Mac, `brew install ffmpeg`.
 
+## A GIF of a page
+
+```
+nfox gif night                                    # its first 10 seconds
+nfox gif --from 1:04 --to 1:12 night              # another moment
+```
+
+This writes `night.gif` in the folder you are in, at the size of the page, pixel for pixel, with its exact colours and no sound. It needs no other program.
+
 ## A site of your own
 
 ```
