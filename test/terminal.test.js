@@ -1,7 +1,7 @@
 // The terminal (part T of spec/platform.md).
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -166,7 +166,7 @@ test("T13: one command makes the share link of a page or of a file", async () =>
         /** @param {...string} words */
         const run = (...words) =>
             spawnSync(process.execPath, [new URL("../src/terminal/main.js", import.meta.url).pathname, ...words], {
-                env: { ...process.env, NFOX_HOME: join(folder, "home") },
+                cwd: folder,
                 encoding: "utf8",
             });
         assert.deepEqual(await readLink(run("share", file).stdout.trim()), { name: "far", text: "/* nfox 1 */\n/* drawing\nfar\n*/\n" });
@@ -185,7 +185,8 @@ test("T16: one command makes a site of a folder of pages", () => {
         writeFileSync(join(pages, "far.js"), text);
         assert.throws(() => makeSite(pages, folder), /home/);
         writeFileSync(join(pages, "home.js"), text);
-        assert.deepEqual(makeSite(pages, folder, { title: "Fox & co" }), {
+        writeFileSync(join(pages, "site.json"), '{ "title": "Fox & co" }');
+        assert.deepEqual(makeSite(pages, folder), {
             names: ["home", "far"],
             title: "Fox & co",
             fontSize: 16,
@@ -197,9 +198,13 @@ test("T16: one command makes a site of a folder of pages", () => {
         assert.equal(readFileSync(join(pages, "home.js"), "utf8"), text);
         assert.deepEqual(JSON.parse(readFileSync(join(pages, "index.json"), "utf8")), ["home", "far"]);
         assert.ok(index.includes('<meta name="nfox-font-size" content="16">'));
-        makeSite(pages, folder, { fontSize: 32 });
-        assert.ok(readFileSync(join(folder, "index.html"), "utf8").includes('<meta name="nfox-font-size" content="32">'));
-        for (const size of [8, 24.5, 65, Number.NaN]) assert.throws(() => makeSite(pages, folder, { fontSize: size }), /from 16 to 64/);
+        for (const size of [8, 24.5, 65]) {
+            writeFileSync(join(pages, "site.json"), JSON.stringify({ fontSize: size }));
+            assert.throws(() => makeSite(pages, folder), /from 16 to 64/);
+        }
+        rmSync(join(pages, "site.json"));
+        assert.throws(() => makeSite(pages, pages), /cannot be in the folder of its pages/);
+        assert.ok(!existsSync(join(pages, "index.html")));
         // All that the browser is told to keep is there, and no example.
         const [, list] = /const FILES = (\[[\s\S]*?\]);/.exec(readFileSync(join(folder, "offline.js"), "utf8")) ?? [];
         const files = /** @type {string[]} */ (JSON.parse(list.replace(/,\s*\]/, "]")));
@@ -213,7 +218,7 @@ test("T16: one command makes a site of a folder of pages", () => {
     });
 });
 
-test("T16: a site keeps its settings next to its pages, and the command wins over them", () => {
+test("T16: a site keeps its settings next to its pages", () => {
     inFolder(folder => {
         const to = join(folder, "site");
         writeFileSync(join(folder, "home.js"), "/* nfox 1 */\n/* drawing\nfar\n*/\n");
@@ -224,9 +229,8 @@ test("T16: a site keeps its settings next to its pages, and the command wins ove
         assert.ok(index.includes("<title>Den</title>") && index.includes('<meta name="nfox-font-size" content="24">'));
         assert.ok(!index.includes("nfox-min-columns"));
         writeFileSync(settings, '{ "title": "Den", "fontSize": 24, "minColumns": 48 }');
-        assert.deepEqual(makeSite(folder, to, { fontSize: 32 }), { names: ["home"], title: "Den", fontSize: 32, minColumns: 48 });
+        assert.deepEqual(makeSite(folder, to), { names: ["home"], title: "Den", fontSize: 24, minColumns: 48 });
         assert.ok(readFileSync(join(to, "index.html"), "utf8").includes('<meta name="nfox-min-columns" content="48">'));
-        assert.equal(makeSite(folder, to, { minColumns: 60 }).minColumns, 60);
         for (const wrong of ["{", "[]", "null", '{ "fontsize": 24 }', '{ "fontSize": "24" }', '{ "minColumns": 19 }', '{ "title": 1 }']) {
             writeFileSync(settings, wrong);
             assert.throws(() => makeSite(folder, join(folder, "none")), /site\.json/, wrong);
@@ -241,9 +245,10 @@ test("T20: a site is shown while it is written, and follows its files", async ()
     const write = (name, drawing) => writeFileSync(join(folder, name), `/* nfox 1 */\n/* drawing\n${drawing}\n*/\n`);
     write("home.js", "far");
     write("a den.js", "den");
+    writeFileSync(join(folder, "site.json"), '{ "title": "Den" }');
     /** @type {(string | null)[]} */
     const told = [];
-    const { address, close } = await preview(folder, { port: 0, told: { title: "Den" }, tell: problem => told.push(problem) });
+    const { address, close } = await preview(folder, { port: 0, tell: problem => told.push(problem) });
     try {
         /** @param {string} path */
         const get = path => fetch(new URL(path, address));
@@ -281,6 +286,13 @@ test("T20: a site is shown while it is written, and follows its files", async ()
         assert.notEqual((await next()).key, added.key);
         assert.ok((await (await get("")).text()).includes('<meta name="nfox-font-size" content="32">'));
         assert.equal(told.at(-1), null);
+        // Without a page "home", nfox opens as it does everywhere.
+        rmSync(join(folder, "home.js"));
+        assert.deepEqual(
+            (await next()).pages.map((/** @type {{ name: string }} */ { name }) => name),
+            ["a den", "new"],
+        );
+        assert.ok(!(await (await get("")).text()).includes("nfox-home"));
         assert.ok(!existsSync(join(folder, "index.html")));
     } finally {
         close();
@@ -406,15 +418,18 @@ test("T18: the command keeps the page in the folder, and replaces none", () => {
     inFolder(folder => {
         const file = join(folder, "a #1.XB");
         writeFileSync(file, xbin(1, 1, 8, [65, 7]));
+        const home = join(folder, "home");
+        mkdirSync(home);
         /** @param {...string} words */
         const run = (...words) =>
             spawnSync(process.execPath, [new URL("../src/terminal/main.js", import.meta.url).pathname, "import", ...words], {
-                env: { ...process.env, NFOX_HOME: join(folder, "home") },
+                cwd: home,
                 encoding: "utf8",
             });
         for (const name of ["a -1.js", "a -1 2.js"]) {
-            const path = join(folder, "home", name);
-            assert.equal(run(file).stdout, `${path}\n`);
+            const path = join(home, name);
+            // The folder can be a link: what is written is compared by its end.
+            assert.ok(run(file).stdout.endsWith(`${join("home", name)}\n`));
             assert.equal(readFileSync(path, "utf8"), "/* nfox 1 */\n/* drawing\nA\n*/\n");
         }
         assert.deepEqual([run().status, run(join(folder, "nowhere.xb")).status], [1, 1]);
@@ -431,10 +446,9 @@ test("T19: a command is given the folder of pages, from where it is run", () => 
         const run = (from, ...words) =>
             spawnSync(process.execPath, [new URL("../src/terminal/main.js", import.meta.url).pathname, ...words], {
                 cwd: join(folder, from),
-                env: { ...process.env, NFOX_HOME: join(folder, "home") },
                 encoding: "utf8",
             });
-        const link = run("pages", "--folder", ".", "share", "night").stdout;
+        const link = run("pages", "share", "night").stdout;
         assert.match(link, /^https:/);
         assert.equal(run(".", "share", "night", "--folder", "./pages").stdout, link);
         assert.equal(run("home", "--folder", join(folder, "pages"), "share", "night").stdout, link);
@@ -448,11 +462,52 @@ test("T19: a command is given the folder of pages, from where it is run", () => 
         assert.equal(run(".", "--folder", "nowhere", "share", "welcome").status, 1);
         assert.ok(!existsSync(join(folder, "nowhere")));
         assert.equal(run(".", "--folder").status, 1);
+
+        writeFileSync(join(folder, "pages", "home.js"), text);
+        assert.match(run("pages", "site", "..").stdout, /has home, a, night/);
+        assert.match(run(".", "site", "site", "--folder", "pages").stdout, /^site has home/);
+        assert.ok(existsSync(join(folder, "index.html")) && existsSync(join(folder, "site", "index.html")));
+    });
+});
+
+test("T19: what a command does not know is refused, and says why", () => {
+    inFolder(folder => {
+        /** @type {[string[], RegExp][]} */
+        const wrong = [
+            [["video", "--form", "3", "night"], /--form/],
+            [["share", "night", "--port", "3"], /"nfox share" has no option --port/],
+            [["--size", "64x64"], /"nfox" has no option --size/],
+            [["video"], /nfox video <page>/],
+            [["serve", "pages"], /nfox serve --folder pages/],
+            [["site", "pages", "site"], /nfox site site --folder pages/],
+            [["site", "--title", "Den", "site"], /site\.json/],
+            [["nowhere", "night"], /"nowhere" is not a command/],
+        ];
+        /** @param {string[]} words */
+        const run = words =>
+            spawnSync(process.execPath, [new URL("../src/terminal/main.js", import.meta.url).pathname, ...words], {
+                cwd: folder,
+                encoding: "utf8",
+            });
+        for (const [words, reason] of wrong) {
+            const { status, stderr } = run(words);
+            assert.equal(status, 1, words.join(" "));
+            assert.match(stderr, reason);
+        }
+        assert.match(run(["video", "--help"]).stdout, /--from <time>/);
+        assert.deepEqual(readdirSync(folder), []);
     });
 });
 
 test("T14: editors find the types of a page in the folder, and they have all the names", () => {
     inFolder(folder => {
+        // A folder of something else stays as it is.
+        writeFileSync(join(folder, "other.js"), "export const a = 1;\n");
+        const store = openFolder(folder);
+        assert.deepEqual(readdirSync(folder), ["other.js"]);
+        store.write("night", "/* nfox 1 */\n/* drawing\nnight\n*/\n");
+        assert.ok(existsSync(join(folder, "nfox.d.ts")));
+        rmSync(join(folder, "nfox.d.ts"));
         openFolder(folder);
         const types = readFileSync(join(folder, "nfox.d.ts"), "utf8");
         assert.ok(JSON.parse(readFileSync(join(folder, "jsconfig.json"), "utf8")).include.includes("nfox.d.ts"));

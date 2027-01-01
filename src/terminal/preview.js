@@ -1,4 +1,4 @@
-// Shows a site on this computer while its author writes it (T20). Nothing is written: the site is made in memory.
+// Shows pages in a browser of this computer while their author writes them (T20). Nothing is written: the site is made in memory.
 
 import { createHash } from "node:crypto";
 import { readdirSync } from "node:fs";
@@ -9,7 +9,7 @@ import { stampOf } from "./folder.js";
 import { isOfSite, readSite, siteFiles } from "./site.js";
 
 /** @import { ServerResponse } from "node:http" */
-/** @import { Settings, Site } from "./site.js" */
+/** @import { Site } from "./site.js" */
 
 /**
  * @typedef {object} State What browsers are told.
@@ -49,13 +49,12 @@ const look = folder => {
  * @param {string} folder The pages.
  * @param {object} options
  * @param {number} options.port 0 for any that is free.
- * @param {Settings} [options.told] What the command says, that wins over the file.
  * @param {(problem: string | null) => void} [options.tell] Why the last change is not shown, then nothing once it is.
  * @returns {Promise<{ address: string, close: () => void }>}
  */
-export async function preview(folder, { port, told, tell = () => {} }) {
+export async function preview(folder, { port, tell = () => {} }) {
     let seen = look(folder);
-    let site = readSite(folder, told);
+    let site = readSite(folder);
     let state = stateOf(site);
     /** @type {Set<ServerResponse>} */
     const browsers = new Set();
@@ -92,7 +91,7 @@ export async function preview(folder, { port, told, tell = () => {} }) {
         if (!isStill || now === seen) return;
         seen = now;
         try {
-            site = readSite(folder, told);
+            site = readSite(folder);
             state = stateOf(site);
             tell(null);
             browsers.forEach(send);

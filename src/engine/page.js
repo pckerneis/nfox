@@ -37,6 +37,14 @@ const BLOCK = /^\/\* (drawing|ink|paper)$/;
 /** @param {string} text */
 const clean = text => text.replace(/^\ufeff/, "").replaceAll("\r", "");
 
+/** Whether a text says that it is a page. One that does not is a drawing alone. @param {string} text */
+export const isMarked = text =>
+    FIRST.test(
+        clean(text)
+            .split("\n")
+            .find(line => line.trim() !== "") ?? "",
+    );
+
 /** @param {string} text */
 const countLines = text => text.split("\n").length;
 

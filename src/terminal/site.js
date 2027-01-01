@@ -1,7 +1,7 @@
 // Makes a site of a folder of pages (T16): nfox as it is, with these pages in place of the examples.
 
 import { copyFileSync, existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readPage } from "../engine/page.js";
 import { CELL, COLUMNS, SIZES } from "../shell/fit.js";
@@ -72,18 +72,16 @@ export const isOfSite = file => file === SETTINGS || fromFileName(file) !== null
  * @property {string} title
  * @property {number} fontSize
  * @property {number} [minColumns]
- * @property {{ name: string, text: string }[]} pages The first one is `home`.
+ * @property {{ name: string, text: string }[]} pages At least one. The first one is `home`, if there is one.
  */
 
 /**
- * Reads a folder of pages. Their text can have mistakes.
+ * Reads a folder of pages. Their text can have mistakes, and none may be `home`.
  * @param {string} from
- * @param {Settings} [told] What the command says, that wins over the file.
  * @returns {Site}
  */
-export function readSite(from, told = {}) {
+export function readSite(from) {
     const own = readSettings(from);
-    const checked = check({ ...told });
     const pages = readdirSync(from)
         .sort()
         .flatMap(file => {
@@ -94,12 +92,12 @@ export function readSite(from, told = {}) {
             return [{ name, text: readText(join(from, file)) }];
         });
     const home = pages.find(({ name }) => name === HOME);
-    if (!home) throw new Error(`a site needs a page named "${HOME}": there is no ${HOME}.js in ${from}`);
+    if (pages.length === 0) throw new Error(`there is no page in ${from}`);
     return {
-        title: checked.title ?? own.title ?? "nfox",
-        fontSize: checked.fontSize ?? own.fontSize ?? CELL.height,
-        minColumns: checked.minColumns ?? own.minColumns,
-        pages: [home, ...pages.filter(page => page !== home)],
+        title: own.title ?? "nfox",
+        fontSize: own.fontSize ?? CELL.height,
+        minColumns: own.minColumns,
+        pages: home ? [home, ...pages.filter(page => page !== home)] : pages,
     };
 }
 
@@ -137,7 +135,14 @@ export function siteFiles({ title, fontSize, minColumns, pages }, others = []) {
         `${JSON.stringify({ ...JSON.parse(readText(join(ROOT, "manifest.json"))), name: title, short_name: title, description }, null, 2)}\n`,
     );
     let index = readText(join(ROOT, "index.html"));
-    const metas = [...Object.entries({ "nfox-home": HOME, "nfox-font-size": fontSize, "nfox-min-columns": minColumns }), ...others]
+    const metas = [
+        ...Object.entries({
+            "nfox-home": names[0] === HOME ? HOME : undefined,
+            "nfox-font-size": fontSize,
+            "nfox-min-columns": minColumns,
+        }),
+        ...others,
+    ]
         .flatMap(([name, value]) => (value === undefined ? [] : [`<meta name="${name}" content="${value}">`]))
         .join("\n");
     index = replace(index, /<title>.*<\/title>/, `<title>${toHtml(title)}</title>\n${metas}`);
@@ -151,11 +156,13 @@ export function siteFiles({ title, fontSize, minColumns, pages }, others = []) {
 /**
  * @param {string} from The folder of pages.
  * @param {string} to The folder of the site. What else it holds stays.
- * @param {Settings} [told] What the command says, that wins over the file.
  * @returns {{ names: string[], title: string, fontSize: number, minColumns?: number }} The names of its pages, and the settings used.
  */
-export function makeSite(from, to, told) {
-    const site = readSite(from, told);
+export function makeSite(from, to) {
+    // Its own files would be taken for pages the next time.
+    if (resolve(from) === resolve(to)) throw new Error("the site cannot be in the folder of its pages: choose another one");
+    const site = readSite(from);
+    if (site.pages[0].name !== HOME) throw new Error(`a site needs a page named "${HOME}": there is no ${HOME}.js in ${from}`);
     for (const { name, text } of site.pages) {
         try {
             readPage(text);
