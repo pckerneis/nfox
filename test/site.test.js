@@ -271,3 +271,38 @@ test("C12: in a browser, a page waits for the sound once the person did somethin
     await new Promise(resolve => setTimeout(resolve, 0));
     assert.equal(speaker.open(), 0);
 });
+
+test("C13: an iPhone in silent mode plays a page with sound, and music goes on without one", context => {
+    let now = 0;
+    context.mock.method(performance, "now", () => now);
+    const sound = Object.getOwnPropertyDescriptor(globalThis, "AudioContext");
+    const before = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+    context.after(() => {
+        if (before) Object.defineProperty(globalThis, "navigator", before);
+        else Reflect.deleteProperty(globalThis, "navigator");
+        if (sound) Object.defineProperty(globalThis, "AudioContext", sound);
+        else Reflect.deleteProperty(globalThis, "AudioContext");
+    });
+    Object.assign(globalThis, {
+        AudioContext: class {
+            state = "running";
+            audioWorklet = { addModule: () => new Promise(() => {}) };
+        },
+    });
+    const audioSession = { type: "auto" };
+    Object.defineProperty(globalThis, "navigator", { value: { audioSession }, configurable: true });
+    const speaker = new Speaker();
+    speaker.wake();
+    assert.equal(audioSession.type, "auto");
+    speaker.open();
+    assert.equal(audioSession.type, "playback");
+    now = 500;
+    speaker.wake();
+    assert.equal(audioSession.type, "playback");
+    now = 5000;
+    speaker.wake();
+    assert.equal(audioSession.type, "auto");
+    // Other browsers do not have it.
+    Object.defineProperty(globalThis, "navigator", { value: {}, configurable: true });
+    assert.equal(speaker.open(), Infinity);
+});
