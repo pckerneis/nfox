@@ -15,7 +15,10 @@ import { edit } from "./edit.js";
 /** After this time without a picture, in milliseconds, `t` waits (N3). */
 const LONGEST_GAP = 1000;
 /** How long a page that starts waits for the sound of the device, in milliseconds (C12). */
-const LONGEST_OPENING = 3000;
+const LONGEST_OPENING = 10_000;
+/** After this time, in milliseconds, the last line says what the page waits for. */
+const SAY_OPENING = 500;
+const OPENING = "opening the sound";
 /** How often what a page keeps is saved (N57), and its file is looked at (T12), in milliseconds. */
 const SAVE_EVERY = 300;
 const LOOK_EVERY = 300;
@@ -180,7 +183,11 @@ export class Play {
     begin(now) {
         const wait = this.isHeard ? (this.device.open?.() ?? 0) : 0;
         this.waitsFrom ??= now;
-        if (wait === Infinity && now - this.waitsFrom < LONGEST_OPENING) return;
+        if (wait === Infinity && now - this.waitsFrom < LONGEST_OPENING) {
+            if (now - this.waitsFrom >= SAY_OPENING) this.message ||= OPENING;
+            return;
+        }
+        if (this.message === OPENING) this.message = "";
         this.begun = true;
         this.elapsed = wait === Infinity ? 0 : -wait;
         this.last = this.device.now();

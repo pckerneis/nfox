@@ -542,6 +542,33 @@ test("C12, T7 a page that starts is given whole to the program, without a hole",
     assert.ok(Math.abs(milliseconds - 500) < 2, `${milliseconds} ms were heard`);
 });
 
+test("C12, T7 a program that is slow to start is waited for, and not started again", async context => {
+    const folder = mkdtempSync(join(tmpdir(), "nfox-"));
+    const path = process.env.PATH;
+    writeFileSync(join(folder, "ffplay"), "#!/bin/sh\nexec /bin/sleep 60\n", { mode: 0o755 });
+    process.env.PATH = folder;
+    let now = 0;
+    const speaker = new Speaker(
+        () => {},
+        () => now,
+    );
+    context.after(() => {
+        process.env.PATH = path;
+        speaker.stop();
+        rmSync(folder, { recursive: true });
+    });
+    speaker.open();
+    while (!speaker.program?.spawnargs.includes("-nodisp")) await new Promise(resolve => setTimeout(resolve, 5));
+    const { program } = speaker;
+    // On macOS, what a program has not read waits here.
+    if (program.stdin) Object.defineProperty(program.stdin, "writableLength", { value: 30_000, configurable: true });
+    for (; now < 6000; now += 20) assert.equal(speaker.open(), Infinity);
+    assert.equal(speaker.program, program);
+    if (program.stdin) Reflect.deleteProperty(program.stdin, "writableLength");
+    speaker.hear("ffplay", `  ${((speaker.given - 50) / 1000).toFixed(2)} M-A:  0.000 fd=   0\r`);
+    assert.ok(speaker.open() <= 100);
+});
+
 test("T15 what a program says it has not played yet is made up for", async context => {
     const folder = mkdtempSync(join(tmpdir(), "nfox-"));
     const path = process.env.PATH;
