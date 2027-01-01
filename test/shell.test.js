@@ -439,6 +439,47 @@ test("E19: a site of one's own opens on its page home, then Escape leads to its 
     assert.ok(it.lines.includes("on this site"));
 });
 
+test("E23: a page with sound that opens before any gesture asks for one, then starts from 0", async () => {
+    const loud = page("######", "let n = 0; show('######', t => n + ' ' + t); audio = t => t; touch('######', () => { n++ })");
+    const link = await makeLink({ name: "loud", text: loud });
+    const still = await makeLink({ name: "still", text: page("######", "show('######', 'on')") });
+    for (const gesture of ["key", "touch"]) {
+        const it = setUp({ a: page("a") });
+        let mute = true;
+        it.device.isMute = () => mute;
+        it.device.touch = gesture === "touch";
+        await it.shell.openLink(link);
+        it.wait();
+        it.wait(2000);
+        assert.equal(it.title, "loud");
+        assert.ok(it.lines.includes(gesture === "touch" ? "touch the screen to play" : "press a key or click to play"));
+        assert.equal(it.heard.length, 0);
+        it.press("Shift");
+        assert.equal(it.title, "loud");
+        mute = false;
+        if (gesture === "key") it.press("Enter");
+        else {
+            // Even on the last line, and when the finger slides.
+            it.shell.down(20, 19);
+            it.shell.move(20, 15);
+            it.shell.up(20, 15);
+        }
+        it.wait();
+        assert.equal(it.title, "0 0", "the page starts, and does not get the gesture");
+        assert.deepEqual(it.heard.slice(0, 3), [0, 1, 2]);
+        await it.shell.openLink(link);
+        assert.equal(it.title, "0 0", "it does not ask again");
+    }
+    const it = setUp({ a: page("a") });
+    it.device.isMute = () => true;
+    await it.shell.openLink(still);
+    assert.equal(it.title, "on", "a page without sound does not ask");
+    it.press("Escape");
+    await it.shell.openLink(link);
+    it.press("Escape");
+    assert.ok(it.shell.isHome);
+});
+
 test("E15: a share link opens the page, which is not kept", async () => {
     const it = setUp();
     await it.shell.openLink(await makeLink({ name: "far", text: page("hello") }));

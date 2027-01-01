@@ -313,7 +313,7 @@ export class Play {
         if (!beside) this.bar.hide();
     }
 
-    /** Whether the page has sound to play. @private */
+    /** Whether the page has sound to play. */
     get isHeard() {
         return this.soundOn && this.engine?.hasSound === true && !this.engine.mistake;
     }
