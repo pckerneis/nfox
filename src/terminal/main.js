@@ -3,9 +3,9 @@
 
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
+import { parseArgs } from "node:util";
 import { quickjs } from "../node/quickjs.js";
 import { kindOfLink, LONG_LINK, MAX_LINK, makeLink } from "../shell/link.js";
 import { freeName, fromFileName, toFileName, toName } from "../shell/names.js";
@@ -29,48 +29,130 @@ const stop = message => {
     process.exit(1);
 };
 
-/** The folder of pages (T19). It takes `--folder` out of the words. @param {string[]} words */
-function chooseFolder(words) {
-    const at = words.indexOf("--folder");
-    if (at < 0) return resolve(process.env.NFOX_HOME || join(homedir(), "nfox"));
-    const [, path] = words.splice(at, 2);
-    if (!path) stop("say which folder: nfox --folder <folder>");
-    if (!statSync(path, { throwIfNoEntry: false })?.isDirectory()) stop(`there is no folder "${path}"`);
-    return resolve(path);
-}
-
-const words = process.argv.slice(2);
-// `nfox site` and `nfox serve` are told their folder in their own way.
-const folder = chooseFolder(["site", "serve"].includes(words[0]) ? [] : words);
-const [first, ...rest] = words;
-
 /** Not the one of `npm start`: a browser keeps what pages remember by address. */
 const PORT = 8001;
 
-const HELP = `nfox                          opens nfox
-nfox <page>                   plays a page: its name, the path of its file, a share link,
-                              or the https:// address of its file, on GitHub for example
-nfox share <page>             writes the share link of a page
-nfox share --password <page>  the same, with a password
-nfox import <file.xb>         makes a page of a drawing in XBIN, and keeps it with yours
-nfox video <page>             makes a video of a page, with its sound, in the folder you are in:
-                              its first 30 seconds, in 1080x1920. It needs the program ffmpeg
-nfox video --from <time> …    the same, from another moment: 64, or 1:04
-nfox video --to <time> …      the same, until another moment
-nfox video --size <size> …    the same, in another size: 1080x1350 for example
-nfox site <folder> <site>     makes a site of a folder of pages, that opens on the page "home"
-nfox site --title <text> …    the same, with a title
-nfox site --font-size <n> …   the same, with larger characters: 16 is the usual size, 64 the most
-nfox site --min-columns <n> … the same, with characters small enough for n columns on any screen
-                              all three can be kept in site.json, next to the pages
-nfox serve <folder>           shows that site on this computer, and follows what you save.
-                              It takes the same options, and --port <n>: ${PORT} is the usual one
+/**
+ * @typedef {object} Values The options, without their dashes.
+ * @property {string} [folder]
+ * @property {boolean} [help]
+ * @property {boolean} [password]
+ * @property {string} [from]
+ * @property {string} [to]
+ * @property {string} [size]
+ * @property {string} [port]
+ *
+ * @typedef {object} Command
+ * @property {string} usage What is written after `nfox`.
+ * @property {string} help
+ * @property {string[]} options Those it takes, besides `--folder` and `--help`.
+ * @property {number} words How many words it needs.
+ * @property {(words: string[], values: Values) => unknown} run
+ */
 
-Your pages are files in ${folder}. Write them in any editor: a page that is
-open plays again as soon as its file is saved. For another folder, add
---folder <folder> to any command but site and serve: nfox --folder . is the one you are in.
-NFOX_HOME names the one to use when --folder is not there.
+/** @type {Record<string, Command>} */
+const COMMANDS = {
+    share: {
+        usage: "share <page>",
+        help: `Writes the share link of a page.
+
+--password        asks for a password, that the link then needs`,
+        options: ["password"],
+        words: 1,
+        run: ([name], { password }) => share(name, password === true),
+    },
+    import: {
+        usage: "import <file.xb>",
+        help: "Makes a page of a drawing in XBIN, and keeps it with yours.",
+        options: [],
+        words: 1,
+        run: ([file]) => importXbin(file),
+    },
+    video: {
+        usage: "video <page>",
+        help: `Makes a video of a page, with its sound, in the folder you are in.
+It needs the program ffmpeg.
+
+--from <time>     where it starts: 64, or 1:04. The start of the page when it is not there
+--to <time>       where it ends: 30 seconds later when it is not there
+--size <size>     its size in pixels, 1080x1920 when it is not there`,
+        options: ["from", "to", "size"],
+        words: 1,
+        run: ([name], values) => video(name, values),
+    },
+    serve: {
+        usage: "serve",
+        help: `Shows your pages in a browser of this computer, and follows what you save.
+They are shown as the site that "nfox site" makes, once one of them is named "home".
+
+--port <number>   ${PORT} when it is not there`,
+        options: ["port"],
+        words: 0,
+        run: (_, { port }) => show(port),
+    },
+    site: {
+        usage: "site <where>",
+        help: `Makes a site of your pages, that opens on the one named "home", in the folder <where>.
+Its settings are in site.json, next to the pages:
+{ "title": "My site", "fontSize": 24, "minColumns": 48 }`,
+        options: [],
+        words: 1,
+        run: ([to]) => site(to),
+    },
+};
+
+const FOLDER = "--folder <folder> works on the pages of another folder than the one you are in.\n";
+
+const HELP = `nfox                 opens nfox on the pages of the folder you are in
+nfox <page>          plays a page: its name, the path of its file, a share link,
+                     or the https:// address of its file, on GitHub for example
+nfox share <page>    writes the share link of a page
+nfox import <file>   makes a page of a drawing in XBIN
+nfox video <page>    makes a video of a page
+nfox serve           shows your pages in a browser of this computer
+nfox site <where>    makes a site of your pages
+
+nfox <command> --help says more about a command.
+${FOLDER}
+Write your pages in any editor: one that is open plays again as soon as its file is saved.
 `;
+
+/** What was typed, or why it cannot be read. */
+function readWords() {
+    try {
+        return parseArgs({
+            allowPositionals: true,
+            options: {
+                folder: { type: "string" },
+                help: { type: "boolean", short: "h" },
+                password: { type: "boolean" },
+                from: { type: "string" },
+                to: { type: "string" },
+                size: { type: "string" },
+                port: { type: "string" },
+                // They were options once: whoever types them is told where they are now.
+                title: { type: "string" },
+                "font-size": { type: "string" },
+                "min-columns": { type: "string" },
+            },
+        });
+    } catch (error) {
+        // Only the first sentence: the others are about words that start with a dash.
+        return stop(/** @type {Error} */ (error).message.split(/[.\n]/)[0].replace(/^./, first => first.toLowerCase()));
+    }
+}
+
+const { positionals, values } = readWords();
+const command = Object.hasOwn(COMMANDS, positionals[0] ?? "") ? COMMANDS[positionals[0]] : undefined;
+
+/** The folder of pages (T19). */
+function chooseFolder() {
+    const { folder = "." } = values;
+    if (!statSync(folder, { throwIfNoEntry: false })?.isDirectory()) stop(`there is no folder "${folder}"`);
+    return resolve(folder);
+}
+
+const folder = chooseFolder();
 
 const pages = new URL("../../pages/", import.meta.url);
 /** @type {string[]} */
@@ -128,11 +210,8 @@ async function readNamed(name) {
     return "own" in found ? { name: found.own, text: store.read(found.own) ?? "" } : { name: found.source.name, text: found.source.read() };
 }
 
-/** @param {string[]} words */
-async function share(words) {
-    const locked = words.includes("--password");
-    const [name, ...others] = words.filter(word => word !== "--password");
-    if (!name || others.length > 0) stop("say which page to share: nfox share <page>");
+/** @param {string} name @param {boolean} locked */
+async function share(name, locked) {
     const page = await readNamed(name);
     let password = "";
     if (locked) {
@@ -174,34 +253,10 @@ function visit(address) {
     });
 }
 
-/** Takes an option out of the words. @param {string[]} words @param {string} name */
-function take(words, name) {
-    const at = words.indexOf(name);
-    if (at < 0) return undefined;
-    const [, value] = words.splice(at, 2);
-    return value || stop(`say what follows ${name}`);
-}
-
-/** @param {string[]} words @param {string} name */
-function takeNumber(words, name) {
-    const value = take(words, name);
-    return value === undefined ? undefined : Number(value);
-}
-
-/** Takes the settings of a site out of the words (T16). @param {string[]} words */
-const takeSettings = words => ({
-    title: take(words, "--title"),
-    fontSize: takeNumber(words, "--font-size"),
-    minColumns: takeNumber(words, "--min-columns"),
-});
-
-/** @param {string[]} words */
-function site(words) {
-    const told = takeSettings(words);
-    const [from, to, ...others] = words;
-    if (!from || !to || others.length > 0) stop("say which pages and where: nfox site <folder> <site>");
+/** @param {string} to */
+function site(to) {
     try {
-        const { names, ...used } = makeSite(from, to, told);
+        const { names, ...used } = makeSite(folder, to);
         process.stdout.write(`${to} has ${names.join(", ")}\ntitle: ${used.title}\nfont size: ${used.fontSize}\n`);
         if (used.minColumns !== undefined) process.stdout.write(`least columns: ${used.minColumns}\n`);
     } catch (error) {
@@ -209,33 +264,28 @@ function site(words) {
     }
 }
 
-/** Shows a site while it is written (T20). @param {string[]} words */
-async function serve(words) {
-    const told = takeSettings(words);
-    const port = takeNumber(words, "--port") ?? PORT;
+/** Shows pages in a browser while they are written (T20). @param {string} [chosen] */
+async function show(chosen) {
+    const port = Number(chosen ?? PORT);
     if (!Number.isInteger(port) || port < 1 || port > 65535) stop("a port is a whole number from 1 to 65535");
-    const [from, ...others] = words;
-    if (!from || others.length > 0) stop("say which pages: nfox serve <folder>");
     let isWrong = false;
     /** @param {string | null} problem */
     const tell = problem => {
         if (problem !== null) process.stderr.write(`nfox: ${problem}\n`);
-        else if (isWrong) process.stdout.write("the site is shown as it is now\n");
+        else if (isWrong) process.stdout.write("the pages are shown as they are now\n");
         isWrong = problem !== null;
     };
     try {
-        const { address } = await preview(from, { port, told, tell });
-        process.stdout.write(`${from} is at ${address}\nIt follows what you save. Ctrl+C stops it.\n`);
+        const { address } = await preview(folder, { port, tell });
+        process.stdout.write(`${folder} is at ${address}\nIt follows what you save. Ctrl+C stops it.\n`);
     } catch (error) {
         const { code, message } = /** @type {NodeJS.ErrnoException} */ (error);
         stop(code === "EADDRINUSE" ? `something else is at port ${port}: choose another one with --port` : message);
     }
 }
 
-/** Makes a page of an XBIN file (T18). @param {string[]} words */
-function importXbin(words) {
-    const [file, ...others] = words;
-    if (!file || others.length > 0) stop("say which file: nfox import <file.xb>");
+/** Makes a page of an XBIN file (T18). @param {string} file */
+function importXbin(file) {
     try {
         const { text, notes } = fromXbin(readFileSync(file));
         const store = openFolder(folder);
@@ -250,11 +300,8 @@ function importXbin(words) {
     }
 }
 
-/** Makes a video of a page (T21). @param {string[]} words */
-async function video(words) {
-    const told = { from: take(words, "--from"), to: take(words, "--to"), size: take(words, "--size") };
-    const [name, ...others] = words;
-    if (!name || others.length > 0) stop("say which page: nfox video <page>");
+/** Makes a video of a page (T21). @param {string} name @param {Values} told */
+async function video(name, told) {
     // What is being made is then taken away.
     for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => process.exit(1));
     const { isTTY } = process.stderr;
@@ -356,11 +403,20 @@ async function run(name) {
     frame();
 }
 
-if (first === "--help" || first === "-h" || first === "help") process.stdout.write(HELP);
-else if (first === "share") await share(rest);
-else if (first === "import") importXbin(rest);
-else if (first === "video") await video(rest);
-else if (first === "site") site(rest);
-else if (first === "serve") await serve(rest);
-else if (first?.startsWith("-") || rest.length > 0) stop(`this is not a command\n\n${HELP}`);
-else await run(first);
+const { folder: _, help, ...options } = values;
+const words = command ? positionals.slice(1) : positionals;
+const setting = ["title", "font-size", "min-columns"].find(name => name in options);
+const other = Object.keys(options).find(name => !command?.options.includes(name));
+
+if (positionals[0] === "help" || (help && !command)) process.stdout.write(HELP);
+else if (help && command) process.stdout.write(`nfox ${command.usage}\n\n${command.help}\n\n${FOLDER}`);
+else if (setting) stop(`--${setting} is not an option: the settings of a site are in site.json, next to its pages`);
+else if (other) stop(`"nfox${command ? ` ${positionals[0]}` : ""}" has no option --${other}`);
+else if (command && words.length !== command.words) {
+    // The folder came first, once.
+    const isFolder = ["serve", "site"].includes(positionals[0]) && words.length === command.words + 1;
+    const meant = isFolder ? ["nfox", positionals[0], ...words.slice(1), "--folder", words[0]].join(" ") : `nfox ${command.usage}`;
+    stop(`write it so: ${meant}`);
+} else if (command) await command.run(words, values);
+else if (words.length > 1) stop(`"${words[0]}" is not a command: nfox --help has them all`);
+else await run(words[0]);

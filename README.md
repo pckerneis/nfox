@@ -24,13 +24,15 @@ The rules come first, and the code follows them. [`spec/platform.md`](spec/platf
 npm start        # shows the site at http://localhost:8000/
 ```
 
+This is `nfox serve`, described below, on the examples: one that is open plays again as soon as its file is saved. Reload the page after a change of the code.
+
 The site is made of the files of this repository as they are. Once GitHub Pages is on for the repository, with GitHub Actions as its source, each change of `main` is put online. Pages are kept in the browser, and nfox opens without a network.
 
 ## In a terminal
 
 ```
 npm link         # once, here: it adds the command nfox
-nfox             # opens nfox
+nfox             # opens nfox on the folder you are in
 nfox --help      # the other commands
 ```
 
@@ -41,16 +43,16 @@ npx github:pckerneis/nfox
 npx github:pckerneis/nfox https://github.com/someone/pages/blob/main/night.js
 ```
 
-Your pages are files in the folder `nfox` of your home. Write them in any editor: a page that is open plays again as soon as its file is saved. In kitty and Ghostty, nfox has its own font, to the pixel, and knows when a key is let go. For sound, it needs a program that plays it: `paplay`, `aplay`, or those of sox or ffmpeg.
+Your pages are the files `.js` of the folder you are in. Write them in any editor: a page that is open plays again as soon as its file is saved. In kitty and Ghostty, nfox has its own font, to the pixel, and knows when a key is let go. For sound, it needs a program that plays it: `paplay`, `aplay`, or those of sox or ffmpeg.
 
-To work in another folder, name it, from where you are:
+Every command works on the folder you are in. For another one, name it:
 
 ```
-nfox --folder .                  # the folder you are in
-nfox --folder ./pages night      # plays the page "night" of the folder "pages"
+nfox --folder ~/nfox             # opens nfox on the folder "nfox" of your home
+nfox night --folder pages        # plays the page "night" of the folder "pages"
 ```
 
-nfox also keeps there what pages remember, in `.memory`, and two files for editors, `nfox.d.ts` and `jsconfig.json`.
+nfox also keeps there what pages remember, in `.memory`, and, once the folder has a page, two files for editors, `nfox.d.ts` and `jsconfig.json`.
 
 ## A page from a drawing
 
@@ -73,18 +75,18 @@ This writes `night.mp4` in the folder you are in, with the sound of the page, re
 ## A site of your own
 
 ```
-nfox site --title "My site" pages site
+nfox site site --folder pages
 ```
 
 This makes, in the folder `site`, a site of the pages of the folder `pages`. It opens on the page named `home`, and needs nothing but a host of files, such as GitHub Pages. To see it while you write it:
 
 ```
-nfox serve pages
+nfox serve --folder pages
 ```
 
-It is then at http://localhost:8001/, and a page that is open there plays again as soon as its file is saved. Nothing is written in your folders. `--port` chooses another port.
+It is then at http://localhost:8001/, and a page that is open there plays again as soon as its file is saved. Nothing is written in your folders. Without a page named `home`, nfox opens on its list, with your pages in it. `--port` chooses another port.
 
-When both folders of `nfox site` are `pages` and `.`, the pages are used where they are: run the command again only after a page is added, renamed or removed, a setting changes, or nfox itself does.
+From the folder `pages`, this is `nfox serve`, and `nfox site ..` to make the site around it. With `nfox site . --folder pages`, which does the same from above, the pages are used where they are: run the command again only after a page is added, renamed or removed, a setting changes, or nfox itself does.
 
 Settings are kept in a file `site.json`, in the folder of the pages:
 
@@ -92,7 +94,7 @@ Settings are kept in a file `site.json`, in the folder of the pages:
 { "title": "My site", "fontSize": 24, "minColumns": 48 }
 ```
 
-The options `--title`, `--font-size` and `--min-columns`, of both commands, do the same for one time, and win over the file. `fontSize` is the height of characters, 16 when it is not there. Any whole number from 16 to 64 will do, but the font is only enlarged by whole numbers of pixels of the screen: 24 gives 32 on a screen of ordinary density, and 24 on one twice as dense. Phones keep the usual size when larger characters would leave less than 60 columns.
+All are optional. `fontSize` is the height of characters, 16 when it is not there. Any whole number from 16 to 64 will do, but the font is only enlarged by whole numbers of pixels of the screen: 24 gives 32 on a screen of ordinary density, and 24 on one twice as dense. Phones keep the usual size when larger characters would leave less than 60 columns.
 
 `minColumns`, from 20 to 200, chooses for narrow screens instead: characters are `fontSize` high where that leaves so many columns, and smaller elsewhere. The font is enlarged by a whole number there too, as it is then the sharpest, unless characters would be more than a fifth smaller than they could be: they then fill the width with exactly `minColumns` columns, with slightly softer edges.
 

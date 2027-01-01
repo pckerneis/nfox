@@ -3,6 +3,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { isMarked } from "../engine/page.js";
 import { fromFileName, toFileName } from "../shell/names.js";
 
 /** @import { Store } from "../shell/shell.js" */
@@ -48,15 +49,26 @@ const writeWhole = (path, text) => {
     renameSync(draft, path);
 };
 
-/** @param {string} folder @returns {Store} */
+/** @param {string} folder It has to exist. @returns {Store} */
 export function openFolder(folder) {
     const kept = join(folder, ".memory");
-    mkdirSync(folder, { recursive: true });
-    const types = readText(new URL("../../types/nfox.d.ts", import.meta.url));
-    const typesHere = join(folder, "nfox.d.ts");
-    if (!existsSync(typesHere) || readText(typesHere) !== types) attempt(() => writeFileSync(typesHere, types));
-    const settings = join(folder, "jsconfig.json");
-    if (!existsSync(settings)) attempt(() => writeFileSync(settings, `${JSON.stringify(SETTINGS, null, 2)}\n`));
+    let isReady = false;
+    /** Writes what editors read (T14). */
+    const helpEditors = () => {
+        if (isReady) return;
+        isReady = true;
+        const types = readText(new URL("../../types/nfox.d.ts", import.meta.url));
+        const typesHere = join(folder, "nfox.d.ts");
+        attempt(() => {
+            if (!existsSync(typesHere) || readText(typesHere) !== types) writeFileSync(typesHere, types);
+        });
+        const settings = join(folder, "jsconfig.json");
+        if (!existsSync(settings)) attempt(() => writeFileSync(settings, `${JSON.stringify(SETTINGS, null, 2)}\n`));
+    };
+    // nfox can be opened anywhere: a folder that has no page stays as it is.
+    attempt(() => {
+        if (readdirSync(folder).some(file => fromFileName(file) !== null && isMarked(readText(join(folder, file))))) helpEditors();
+    });
 
     /** @param {string} name */
     const pathOf = name => join(folder, toFileName(name));
@@ -71,7 +83,11 @@ export function openFolder(folder) {
                 return name === null || !stats?.isFile() ? [] : [{ name, changed: stats.mtimeMs }];
             }),
         read: name => (existsSync(pathOf(name)) ? readText(pathOf(name)) : null),
-        write: (name, text) => attempt(() => writeWhole(pathOf(name), text)),
+        write(name, text) {
+            const isWritten = attempt(() => writeWhole(pathOf(name), text));
+            if (isWritten) helpEditors();
+            return isWritten;
+        },
         has: name => existsSync(pathOf(name)),
         rename(name, to) {
             renameSync(pathOf(name), pathOf(to));
