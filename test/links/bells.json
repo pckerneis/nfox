@@ -1,0 +1,90 @@
+{
+  "link": "https://pckerneis.github.io/nfox/#~1eJztVUFv2jAYvftXPEValYAJjgkp0Iaqhx12mDRpx4pDCiaJCg6KnZJqcNk_mLT9wf6SyU4CVVdpvU4aB4T9fe_5vS_P4V5sNooMe5DrokZAVkIty3yn80LOoPIaSpe5TBV0lmiYn6jkSpRIsM5lKkrSGxr4qkz2uUwJAe4tJQEO7_j8b_uX2giQFigeRQmdiS4bxGZgiK_nuFAUUkA8ivLJpmhZbKqtVD4-JssMTaL2mZCnGCEthGqYc-2TZSGVhiy0UIhxxzmj4FHgRxR8OvIvKUZ8alajKacIQ7ZoIUqX1fIBcYP1t8nOdT3EcwwCMfXIucskOUZtSm6NAbiHD4gQxzE4bpq90MMQEWYYBISsyiR1HYfC1RS15fxGAKDVirildWvP7udruBLzGAwXF5C4RuS1-u7kAjE0OXrEDO7W3hnkCgn2yaNoLts6WQnl4xZKLAu5MhOlyPI0EyVtilgnSovSJ0m1ygvDeFa1ERqq2iIGs-t1UcI1m0You2r0XEH2-16LOHtJUmHJBme5pw7jytSvwXA42NY5eMgY8wxa57ISr-h0VUrVPRJjvWdhQ0wYY-jhc6Iz_8sn9MBPSCO9HzcllUvXcnhds6h37qDhGNuT-686DZd_Gb0FCLgBDNuzjva7FAaFgE86pm1Su4OAtotcugG1moYYeYY14JfkSIjKir3rHLpUUDy9OxjXYF53sAOH_H383ejnCCLrukM___zuvPRxmkXjmDOGvlH25zAanjmYz8e4gfP864eDWct49EguH17Ys95e6DrZWpgwmYd5gyDEDFGLtH8FDkUwbjfeeHs4FBOPkF2yEVqLu2hhL_yEgocUnC1OlSC0pWhEMTavg3BBfgOq3zKz",
+  "pictures": [{ "t": 0 }, { "t": 800, "before": [["down", 3, 8], ["move", 30, 10], ["up"]] }, { "t": 8000 }],
+  "sound": { "from": 8000, "length": 8000, "margin": 0 },
+  "played": {
+    "name": "bells",
+    "text": "e9050623e0c0c7a1",
+    "pictures": [
+      {
+        "lines": [
+          "",
+          "  bells",
+          "",
+          "    │     │     │     │     │     │",
+          "    │     │     │     │     │     │",
+          "    │     │     │     │     │     │",
+          "    │     │     │     │     │     │",
+          "    │     │     │     │     │     │",
+          "    │     │     │     │     │     │",
+          "    │     │     │     │     │     │",
+          "    │     │     │     │     │     │",
+          "    │     │     │     │     │     │",
+          "    │     │     │     │     │     │",
+          "    │     │     │     │     │     │",
+          "    │     │     │     │     │     │",
+          "",
+          "  go over the strings",
+          ""
+        ],
+        "colours": "29ca02d66629bc36"
+      },
+      {
+        "lines": [
+          "",
+          "  bells",
+          "",
+          "    ║     ║     ║     ║     ║     │",
+          "    ║     ║     ║     ║     ║     │",
+          "    ║     ║     ║     ║     ║     │",
+          "    │     │     │     │     │     │",
+          "    │     │     │     │     │     │",
+          "    │     │     │     │     │     │",
+          "    ║     ║     ║     ║     ║     │",
+          "    ║     ║     ║     ║     ║     │",
+          "    ║     ║     ║     ║     ║     │",
+          "    │     │     │     │     │     │",
+          "    │     │     │     │     │     │",
+          "    │     │     │     │     │     │",
+          "",
+          "  go over the strings",
+          ""
+        ],
+        "colours": "c937c3ec39fe60e8"
+      },
+      {
+        "lines": [
+          "",
+          "  bells",
+          "",
+          "    │     │     │     │     │     │",
+          "    │     │     │     │     │     │",
+          "    │     │     │     │     │     │",
+          "    │     │     │     │     │     │",
+          "    │     │     │     │     │     │",
+          "    │     │     │     │     │     │",
+          "    │     │     │     │     │     │",
+          "    │     │     │     │     │     │",
+          "    │     │     │     │     │     │",
+          "    ║     ║     ║     ║     ║     │",
+          "    │     │     │     │     │     │",
+          "    │     │     │     │     │     │",
+          "",
+          "  go over the strings",
+          ""
+        ],
+        "colours": "29ca02d66629bc36"
+      }
+    ],
+    "sound": [
+      109, 135, 106, 140, 121, 111, 122, 129, 125, 156, 127, 130, 139, 112, 150, 127, 128, 122, 112, 114, 131, 124, 128, 131, 110, 140, 127,
+      144, 138, 128, 126, 125, 130, 128, 132, 113, 123, 113, 129, 129, 132, 130, 123, 134, 128, 144, 131, 132, 123, 122, 124, 129, 126, 120,
+      125, 111, 135, 127, 134, 135, 123, 130, 132, 132, 133, 132, 113, 131, 116, 127, 133, 117, 129, 121, 125, 136, 135, 127, 138, 119, 131,
+      136, 121, 136, 117, 120, 126, 124, 127, 134, 119, 129, 131, 124, 144, 125, 130, 129, 122, 130, 131, 122, 127, 122, 118, 135, 122, 133,
+      129, 123, 132, 130, 132, 133, 128, 122, 130, 121, 131, 126, 122, 127, 121, 129, 130, 131, 128, 130, 125, 132, 130, 129, 130, 122, 126,
+      123, 129, 126, 127, 124, 126, 129, 129, 133, 128, 130, 125, 130, 127, 130, 127, 123, 126, 123, 128, 128, 128, 126, 129, 126
+    ],
+    "requests": [],
+    "memory": "{}"
+  }
+}

@@ -91,3 +91,8 @@ The first comment says what the page is. The next one is its drawing: a square, 
 - **F29** In a folder, a page is a file `.js`, named after the page. Characters that some systems refuse in a file name are written `%` and the two hexadecimal digits of their code: `< > : " | ? * \ / %`, codes 0 to 31, a dot at the start, a dot or a space at the end.
 - **F30** A share link is the address of nfox, then `#~1`, then a page. It holds the name of the page, a line end and its text, in UTF-8, compressed as zlib (RFC 1950), in base64url without `=`. The text takes at most 4 MiB once unpacked.
 - **F31** A link with a password starts with `#~2`: 16 bytes of salt, 12 bytes of nonce, then the same compressed bytes sealed with AES-256-GCM, all in base64url. The key comes from the password, in NFC, by PBKDF2 with SHA-256 and 600,000 turns.
+
+## For ever
+
+- **F39** A page of version 1 opens for ever, and plays as the rules of version 1 say. The same goes for each version after it. When the number grows (F6), nfox keeps the rules of the versions before, and plays each page with those of its own. Saving a page does not change its version. What the rules do not promise, as in J6 and J13, can still change.
+- **F40** A share link opens for ever. nfox reads all the kinds of links that it has ever made, whatever the address before the `#`. A new kind takes another number after `#~`, and no number is used again. If the site moves, its former address leads to the new one, with what follows the `#`.
