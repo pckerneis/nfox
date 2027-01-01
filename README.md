@@ -84,7 +84,7 @@ Settings are kept in a file `site.json`, in the folder of the pages:
 
 The options `--title`, `--font-size` and `--min-columns`, of both commands, do the same for one time, and win over the file. `fontSize` is the height of characters, 16 when it is not there. Any whole number from 16 to 64 will do, but the font is only enlarged by whole numbers of pixels of the screen: 24 gives 32 on a screen of ordinary density, and 24 on one twice as dense. Phones keep the usual size when larger characters would leave less than 60 columns.
 
-`minColumns`, from 20 to 200, chooses for narrow screens instead: characters are `fontSize` high where that leaves so many columns, and smaller elsewhere. As the font is enlarged by whole numbers, a phone goes by steps. One that is 390 pixels wide and three times as dense can show 36, 48, 73 or 146 columns, for example: 48 gives 48, and 50 gives 73, with characters a third smaller.
+`minColumns`, from 20 to 200, chooses for narrow screens instead: characters are `fontSize` high where that leaves so many columns, and smaller elsewhere. The font is enlarged by a whole number there too, as it is then the sharpest, unless characters would be more than a fifth smaller than they could be: they then fill the width with exactly `minColumns` columns, with slightly softer edges.
 
 ## The code
 

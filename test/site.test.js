@@ -107,7 +107,7 @@ test("E8: only the zoom of the browser changes the size of characters", () => {
 
 test("E21: the author of a site chooses the size of characters, that a small screen lowers", () => {
     /** @param {number} size @param {number} side */
-    const on = (size, side) => sizeFor(size, { side, ratio: 1 });
+    const on = (size, side) => sizeFor(size, side);
     assert.deepEqual([on(16, 1080), on(24, 1080), on(32, 1080), on(100, 1080)], [16, 24, 32, 36]);
     assert.deepEqual([on(100, 4000), on(32, 390), on(32, 720)], [64, 16, 24]);
     const desk = { width: 1280, height: 800, seen: 800, ratio: 1, size: 32 };
@@ -117,27 +117,35 @@ test("E21: the author of a site chooses the size of characters, that a small scr
 });
 
 test("E21: every screen shows the columns that the author of a site asks for", () => {
-    /** @param {number} width @param {number} ratio @param {number} columns */
-    const seen = (width, ratio, columns) => {
-        const size = sizeFor(24, { side: width, ratio }, columns);
-        return layOut(false, { width: Math.floor(width * ratio), height: 2000, seen: 2000, ratio, size }).columns;
+    /** @param {number} side @param {number} ratio @param {number} columns */
+    const seen = (side, ratio, columns) => {
+        const width = Math.floor(side * ratio);
+        const { scale, ...grid } = layOut(false, { width, height: 2000, seen: 2000, ratio, size: 24, least: { columns, side } });
+        assert.ok(grid.columns * 8 * scale <= width + 0.01, `${side} ${ratio} ${columns}`);
+        return { columns: grid.columns, isWhole: Number.isInteger(scale) };
     };
-    assert.deepEqual(
-        [20, 40, 48, 50, 80].map(columns => seen(390, 3, columns)),
-        [29, 48, 48, 73, 146],
-    );
-    for (const [width, ratio] of [
+    // A whole number, as long as it loses little.
+    assert.deepEqual(seen(390, 3, 48), { columns: 48, isWhole: true });
+    assert.deepEqual(seen(390, 3, 40), { columns: 48, isWhole: true });
+    assert.deepEqual(seen(430, 3, 48), { columns: 53, isWhole: true });
+    // Otherwise, exactly the columns.
+    for (const [side, ratio] of [
+        [375, 2],
         [360, 3],
+        [393, 2.75],
         [412, 2.625],
-        [768, 2],
-        [1366, 1],
-        [1440, 2],
     ])
-        for (const columns of [20, 45, 60, 80])
-            if (width * ratio >= columns * 8) assert.ok(seen(width, ratio, columns) >= columns, `${width} ${ratio} ${columns}`);
+        assert.deepEqual(seen(side, ratio, 48), { columns: 48, isWhole: false });
+    for (let side = 320; side < 1000; side += 7)
+        for (const ratio of [1, 1.5, 2, 2.625, 3])
+            for (const columns of [20, 45, 60, 77])
+                if (side * ratio >= columns * 8) assert.ok(seen(side, ratio, columns).columns >= columns);
     // A large screen keeps the size that was chosen, and one with too few pixels gets the smallest.
-    assert.equal(sizeFor(24, { side: 1440, ratio: 2 }, 48), 24);
-    assert.equal(sizeFor(24, { side: 390, ratio: 1 }, 80), 16);
+    assert.deepEqual(seen(1440, 2, 48), { columns: 120, isWhole: true });
+    assert.deepEqual(seen(390, 1, 80), { columns: 48, isWhole: true });
+    // The zoom of the browser enlarges all the same.
+    const phone = { width: 750, height: 1334, seen: 1334, size: 24, least: { columns: 48, side: 375 } };
+    assert.equal(layOut(false, { ...phone, ratio: 4 }).scale, 2 * layOut(false, { ...phone, ratio: 2 }).scale);
 });
 
 test("E10: buttons are under the page, or on both sides of it, and a finger finds them", () => {

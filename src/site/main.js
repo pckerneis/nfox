@@ -72,12 +72,12 @@ const chosen = name => {
     const text = document.querySelector(`meta[name=${name}]`)?.getAttribute("content");
     return text ? Number(text) : undefined;
 };
-/** How high characters are (E21). Only once: some browsers count the screen in pixels that their zoom changes. */
-const size = sizeFor(
-    chosen("nfox-font-size") ?? CELL.height,
-    { side: touch ? Math.min(window.screen.width, window.screen.height) : window.screen.width, ratio: devicePixelRatio },
-    chosen("nfox-min-columns"),
-);
+/** What characters have to fit in (E21). Only once: some browsers count the screen in pixels that their zoom changes. */
+const side = touch ? Math.min(window.screen.width, window.screen.height) : window.screen.width;
+const fontSize = chosen("nfox-font-size") ?? CELL.height;
+const minColumns = chosen("nfox-min-columns");
+const size = minColumns === undefined ? sizeFor(fontSize, side) : fontSize;
+const least = minColumns === undefined ? undefined : { columns: minColumns, side };
 
 const shell = new Shell({
     module,
@@ -91,6 +91,7 @@ const shell = new Shell({
             seen: Math.floor((visualViewport?.height ?? innerHeight) * ratio),
             ratio,
             size,
+            least,
         });
         ({ scale } = grid);
         return grid;
@@ -135,8 +136,8 @@ const after = () => {
 const cellAt = event => {
     const place = canvas.getBoundingClientRect();
     return /** @type {const} */ ([
-        Math.floor(((event.clientX - place.left) / place.width) * canvas.width) / CELL.width,
-        Math.min(canvas.height - 1, Math.floor(((event.clientY - place.top) / place.height) * canvas.height)) / CELL.height,
+        Math.floor(((event.clientX - place.left) / place.width) * screen.width) / CELL.width,
+        Math.min(screen.height - 1, Math.floor(((event.clientY - place.top) / place.height) * screen.height)) / CELL.height,
     ]);
 };
 
@@ -246,13 +247,13 @@ visualViewport?.addEventListener("resize", () => {
 const frame = () => {
     requestAnimationFrame(frame);
     const picture = shell.frame();
-    screen.show(picture);
+    screen.show(picture, scale);
     const ratio = devicePixelRatio;
-    const width = canvas.width * scale;
+    const width = screen.width * scale;
     const { style } = canvas;
     style.width = `${width / ratio}px`;
-    style.height = `${(canvas.height * scale) / ratio}px`;
-    style.left = `${Math.floor((innerWidth * ratio - width) / 2) / ratio}px`;
+    style.height = `${(screen.height * scale) / ratio}px`;
+    style.left = `${Math.max(0, Math.floor((innerWidth * ratio - width) / 2)) / ratio}px`;
     style.top = `${visualViewport?.offsetTop ?? 0}px`;
     // A page can close its field by itself.
     if (typing.isOpen && !shell.isTyping) typing.set(false);
