@@ -10,6 +10,7 @@ import { VGA } from "../src/engine/colours.js";
 import { readPage } from "../src/engine/page.js";
 import { readLink } from "../src/shell/link.js";
 import { Screen } from "../src/shell/screen.js";
+import { Sound } from "../src/shell/sound.js";
 import { CharacterPainter, nearest256 } from "../src/terminal/characters.js";
 import { openFolder } from "../src/terminal/folder.js";
 import { FONT, toPng } from "../src/terminal/images.js";
@@ -17,6 +18,7 @@ import { InputReader } from "../src/terminal/input.js";
 import { preview } from "../src/terminal/preview.js";
 import { makeSite } from "../src/terminal/site.js";
 import { Speaker } from "../src/terminal/speaker.js";
+import { placeIn, readOptions, toPixels, toSound } from "../src/terminal/video.js";
 import { fetchPage, isWeb } from "../src/terminal/web.js";
 import { fromXbin } from "../src/terminal/xbin.js";
 import { colours, lines, open } from "./play.js";
@@ -654,4 +656,88 @@ test("T7 a program is never left without sound, and starts again when it takes n
     }
     assert.notEqual(speaker.program, program);
     assert.ok(speaker.program?.spawnargs.includes("-nodisp"));
+});
+
+test("T21: a video is told its moment and its size", () => {
+    const size = { width: 1080, height: 1920 };
+    assert.deepEqual(readOptions({}), { first: 0, last: 900, size });
+    assert.deepEqual(readOptions({ from: "1:04" }), { first: 1920, last: 2820, size });
+    assert.deepEqual(readOptions({ from: "0.5", to: "1:00:01", size: "1080x1350" }), {
+        first: 15,
+        last: 108030,
+        size: { width: 1080, height: 1350 },
+    });
+    for (const wrong of [{ from: "a" }, { to: "1:" }, { to: "0" }, { from: "9", to: "8" }, { size: "1080" }, { size: "1081x1080" }])
+        assert.throws(() => readOptions(wrong), JSON.stringify(wrong));
+});
+
+test("T21: the page of a video is whole, in the middle, on its colour 0", () => {
+    const size = { width: 1080, height: 1920 };
+    assert.deepEqual(placeIn({ columns: 30, rows: 10 }, size), { width: 240, height: 427, x: 0, y: 133, scale: 4.5 });
+    const high = placeIn({ columns: 10, rows: 100 }, size);
+    assert.deepEqual([high.width, high.height, high.x, high.y], [900, 1600, 410, 0]);
+
+    const engine = open('/* nfox 1 */\n/* drawing\n▄\n*/\npalette[0] = [0, 0, 63]\nink("▄", 14)');
+    const pixels = toPixels(engine.picture(0), 0, { width: 322, height: 322, x: 1, y: 1 });
+    /** @param {number} x @param {number} y */
+    const at = (x, y) => pixels.readUIntBE((y * 322 + x) * 3, 3);
+    for (let y = 0; y < 18; y++)
+        for (let x = 0; x < 10; x++) assert.equal(at(x, y), x > 0 && x < 9 && y > 8 && y < 17 ? 0xffff55 : 0x0000ff, `${x}, ${y}`);
+});
+
+test("T21: the sound of a video is that of the page, and goes softly where it is cut", () => {
+    const bytes = Uint8Array.from({ length: 12000 }, (_, t) => (t & 32 ? 200 : 60));
+    const expected = new Sound(48000).convert(bytes);
+    for (const from of [0, 9000]) {
+        const sound = toSound(bytes, from);
+        const length = (bytes.length - from) * 6;
+        assert.equal(sound.length, 2 * length);
+        /** @param {number} i */
+        const at = i => sound.readInt16LE(2 * i);
+        for (const i of [600, 5000, length - 600]) assert.equal(at(i), Math.round(expected[6 * from + i] * 32767));
+        assert.equal(at(0), from === 0 ? Math.round(expected[0] * 32767) : 0);
+        assert.equal(at(length - 1), 0);
+    }
+});
+
+test("T21: the command writes a video next to the others, and says what is wrong", () => {
+    inFolder(folder => {
+        const bin = join(folder, "bin");
+        mkdirSync(bin);
+        // In place of ffmpeg: it writes how many bytes it was given.
+        const program = `#!${process.execPath}
+let size = 0;
+process.stdin.on("data", data => { size += data.length; });
+process.stdin.on("end", () => require("node:fs").writeFileSync(process.argv.at(-1), String(size)));
+`;
+        writeFileSync(join(bin, "ffmpeg"), program, { mode: 0o755 });
+        writeFileSync(join(folder, "one.js"), "/* nfox 1 */\n/* drawing\n#\n*/\n");
+        writeFileSync(join(folder, "loud.js"), "/* nfox 1 */\n/* drawing\n#\n*/\naudio = t => t");
+        writeFileSync(join(folder, "wrong.js"), "/* nfox 1 */\n/* drawing\n#\n*/\nnowhere()");
+        writeFileSync(join(folder, "late.js"), '/* nfox 1 */\n/* drawing\n#\n*/\nshow("#", t => t > 4000 ? nowhere() : 1)');
+        /** @param {string} path @param {...string} words */
+        const run = (path, ...words) =>
+            spawnSync(
+                process.execPath,
+                [new URL("../src/terminal/main.js", import.meta.url).pathname, "video", "--folder", folder, ...words],
+                {
+                    cwd: folder,
+                    env: { ...process.env, PATH: path },
+                    encoding: "utf8",
+                },
+            );
+        for (const name of ["one.mp4", "one 2.mp4"]) {
+            assert.match(run(bin, "one", "--from", "1", "--to", "2", "--size", "64x64").stdout, new RegExp(`/${name}\n$`));
+            // 30 pictures of the smallest page, 40 columns by 20 lines.
+            assert.equal(readFileSync(join(folder, name), "utf8"), `${30 * 320 * 320 * 3}`);
+        }
+        // The sound comes last: 48000 samples a second.
+        assert.equal(run(bin, "loud", "--to", "2").status, 0);
+        assert.equal(readFileSync(join(folder, "loud.mp4"), "utf8"), `${2 * 2 * 48000}`);
+
+        assert.match(run(bin, "wrong").stderr, /line 5: /);
+        assert.match(run(bin, "late", "--to", "1").stderr, /line 5: /);
+        assert.match(run(folder, "one").stderr, /needs the program ffmpeg/);
+        for (const name of ["wrong", "late", "one 3"]) assert.ok(!existsSync(join(folder, `${name}.mp4`)), name);
+    });
 });

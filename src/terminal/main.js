@@ -15,6 +15,7 @@ import { preview } from "./preview.js";
 import { makeSite } from "./site.js";
 import { Speaker } from "./speaker.js";
 import { Terminal } from "./terminal.js";
+import { makeVideo, PICTURES, readOptions } from "./video.js";
 import { fetchPage, isWeb } from "./web.js";
 import { fromXbin } from "./xbin.js";
 
@@ -52,6 +53,11 @@ nfox <page>                   plays a page: its name, the path of its file, a sh
 nfox share <page>             writes the share link of a page
 nfox share --password <page>  the same, with a password
 nfox import <file.xb>         makes a page of a drawing in XBIN, and keeps it with yours
+nfox video <page>             makes a video of a page, with its sound, in the folder you are in:
+                              its first 30 seconds, in 1080x1920. It needs the program ffmpeg
+nfox video --from <time> …    the same, from another moment: 64, or 1:04
+nfox video --to <time> …      the same, until another moment
+nfox video --size <size> …    the same, in another size: 1080x1350 for example
 nfox site <folder> <site>     makes a site of a folder of pages, that opens on the page "home"
 nfox site --title <text> …    the same, with a title
 nfox site --font-size <n> …   the same, with larger characters: 16 is the usual size, 64 the most
@@ -112,15 +118,22 @@ async function findAnywhere(name, store) {
     }
 }
 
+/**
+ * The name and the text of a page that someone names.
+ * @param {string} name
+ */
+async function readNamed(name) {
+    const store = openFolder(folder);
+    const found = await findAnywhere(name, store);
+    return "own" in found ? { name: found.own, text: store.read(found.own) ?? "" } : { name: found.source.name, text: found.source.read() };
+}
+
 /** @param {string[]} words */
 async function share(words) {
     const locked = words.includes("--password");
     const [name, ...others] = words.filter(word => word !== "--password");
     if (!name || others.length > 0) stop("say which page to share: nfox share <page>");
-    const store = openFolder(folder);
-    const found = await findAnywhere(name, store);
-    const page =
-        "own" in found ? { name: found.own, text: store.read(found.own) ?? "" } : { name: found.source.name, text: found.source.read() };
+    const page = await readNamed(name);
     let password = "";
     if (locked) {
         const ask = createInterface({ input: process.stdin, output: process.stderr });
@@ -237,6 +250,32 @@ function importXbin(words) {
     }
 }
 
+/** Makes a video of a page (T21). @param {string[]} words */
+async function video(words) {
+    const told = { from: take(words, "--from"), to: take(words, "--to"), size: take(words, "--size") };
+    const [name, ...others] = words;
+    if (!name || others.length > 0) stop("say which page: nfox video <page>");
+    // What is being made is then taken away.
+    for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => process.exit(1));
+    const { isTTY } = process.stderr;
+    try {
+        const options = readOptions(told);
+        const page = await readNamed(name);
+        const isTaken = (/** @type {string} */ one) => existsSync(toFileName(one).replace(/js$/, "mp4"));
+        const file = resolve(toFileName(freeName(page.name, isTaken)).replace(/js$/, "mp4"));
+        /** @param {number} picture */
+        const tell = picture => {
+            if (isTTY && picture % PICTURES === 0) process.stderr.write(`\r${Math.floor((100 * picture) / options.last)} %`);
+        };
+        await makeVideo(page.text, file, { ...options, tell });
+        if (isTTY) process.stderr.write("\r\x1b[K");
+        process.stdout.write(`${file}\n`);
+    } catch (error) {
+        if (isTTY) process.stderr.write("\r\x1b[K");
+        stop(`${name}: ${/** @type {Error} */ (error).message}`);
+    }
+}
+
 /** @param {string | undefined} name What to open. */
 async function run(name) {
     if (!process.stdin.isTTY || !process.stdout.isTTY) stop("it needs a terminal");
@@ -320,6 +359,7 @@ async function run(name) {
 if (first === "--help" || first === "-h" || first === "help") process.stdout.write(HELP);
 else if (first === "share") await share(rest);
 else if (first === "import") importXbin(rest);
+else if (first === "video") await video(rest);
 else if (first === "site") site(rest);
 else if (first === "serve") await serve(rest);
 else if (first?.startsWith("-") || rest.length > 0) stop(`this is not a command\n\n${HELP}`);
