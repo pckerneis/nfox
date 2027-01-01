@@ -60,6 +60,16 @@ nfox import night.xb
 
 This makes a page of an XBIN file, drawn in an editor such as Moebius or PabloDraw, with its author and its title when the file has them, and writes where it is. Add code to it, and it comes to life.
 
+## A video of a page
+
+```
+nfox video night                                  # its first 30 seconds, for a phone held upright
+nfox video --from 1:04 --to 2:08 night            # another moment
+nfox video --size 1080x1350 night                 # another size, in pixels
+```
+
+This writes `night.mp4` in the folder you are in, with the sound of the page, ready for social networks. The page plays alone, as if nobody touched it. It needs the program [ffmpeg](https://ffmpeg.org/download.html): on a Mac, `brew install ffmpeg`.
+
 ## A site of your own
 
 ```
