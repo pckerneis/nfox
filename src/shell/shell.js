@@ -2,7 +2,7 @@
 // terminal give it a device, tell it what the person does, and draw the screen that it gives.
 
 import { readAddress } from "../engine/address.js";
-import { Ask, CHOSEN, Choice, cut } from "./choice.js";
+import { Ask, CHOSEN, Choice, cut, Start } from "./choice.js";
 import { kindOfLink, LONG_LINK, MAX_LINK, makeLink, readLink } from "./link.js";
 import { freeName, wrongName } from "./names.js";
 import { Pad } from "./pad.js";
@@ -45,6 +45,7 @@ import { Screen } from "./screen.js";
  * @property {(bytes: Uint8Array) => void} play Sound, one block after the other.
  * @property {() => number} [open] Opens the sound for a page that starts (C12). It gives how long `t` has to wait once the
  * first block is played, in milliseconds, or `Infinity` while what is played would be lost.
+ * @property {() => boolean} [isMute] Whether it plays no sound until the person does something (E23).
  * @property {string} [home] The page that a site of one's own opens on (E19), among the examples.
  * @property {string[]} notes What this device cannot do (T10).
  * @property {(() => void) | null} quit
@@ -84,7 +85,7 @@ export class Shell {
         this.play = null;
         /** @private The pages that Escape goes back to, as they were left. @type {Play[]} */
         this.history = [];
-        /** @private @type {(Choice | Ask)[]} */
+        /** @private @type {(Choice | Ask | Start)[]} */
         this.questions = [];
         /** What the last line says over the list or a question. */
         this.message = device.notes.join("  ");
@@ -111,7 +112,7 @@ export class Shell {
     get isStart() {
         const { source } = this.play ?? {};
         const atHome = source?.kind === "example" && source.name === this.device.home;
-        return this.isHome || (atHome && this.history.length === 0 && this.questions.length === 0);
+        return this.isHome || (atHome && this.history.length === 0 && (this.questions.length === 0 || this.question instanceof Start));
     }
 
     /** Opens the page that a site starts on, if it has one (E19). */
@@ -171,6 +172,14 @@ export class Shell {
         this.questions = [];
         this.message = "";
         this.play = new Play(this.device, source, query);
+        if (this.play.isHeard && this.device.isMute?.())
+            this.ask(
+                new Start(
+                    source.name,
+                    () => this.close(),
+                    () => this.back(),
+                ),
+            );
     }
 
     /** Opens an address (P15). @param {string} address @private */
@@ -223,7 +232,9 @@ export class Shell {
 
     /** Escape: closes a question, or goes back to the page before, then to the list. */
     back() {
-        if (this.questions.length > 0) return this.close();
+        // A page that did not start yet is left with its question.
+        if (this.question instanceof Start) this.close();
+        else if (this.questions.length > 0) return this.close();
         this.play?.pause();
         this.play = null;
         this.play = this.history.pop() ?? null;
@@ -236,7 +247,7 @@ export class Shell {
         this.message = "";
     }
 
-    /** @param {Choice | Ask} question @private */
+    /** @param {Choice | Ask | Start} question @private */
     ask(question) {
         this.play?.pause();
         this.fingers.clear();
@@ -617,7 +628,7 @@ export class Shell {
         return screen;
     }
 
-    /** @param {Screen} screen @param {Choice | Ask | null} question @private */
+    /** @param {Screen} screen @param {Choice | Ask | Start | null} question @private */
     lastLine(screen, question) {
         const y = screen.room + Math.floor(screen.bar / 2);
         for (let i = screen.room; i < screen.rows; i++) screen.fill(i, CHOSEN);
@@ -627,6 +638,7 @@ export class Shell {
         const name = question || !play ? "" : cut(play.source.name, Math.max(8, Math.floor(screen.columns / 3)));
         let keys = `${play?.keys ? `${play.keys}  ` : ""}m menu  Esc back`;
         if (question === this.list) keys = touch ? "touch a page" : `↑↓ choose  Enter play${this.device.quit ? "  Esc quit" : ""}`;
+        else if (question instanceof Start) keys = touch ? "" : question.hint;
         else if (question) keys = touch ? "touch here to go back" : question.hint;
         else if (touch) keys = "touch here for the menu";
         const left = message || keys;
@@ -730,8 +742,9 @@ export class Shell {
         this.pressed = null;
         if (question) {
             if (question instanceof Choice) question.bar.up();
-            if (pressed.moved) return;
-            if (y >= this.area.rows && this.questions.length > 0) this.back();
+            if (question instanceof Start) question.touch();
+            else if (pressed.moved) return;
+            else if (y >= this.area.rows && this.questions.length > 0) this.back();
             else question.touch(x, y);
         } else if (pressed.y >= this.area.rows + this.padRows) this.menu();
         else this.play?.up();

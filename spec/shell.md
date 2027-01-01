@@ -33,10 +33,11 @@ The shell does as little as possible: it lists pages, plays them, asks the perso
 
 - **E13** When a page calls `file.open`, the person picks one page or none. On `file.save`, they see the page to be saved, then replace the one that was opened, keep it under a new name, replace another page of the device, or refuse. Replacing another page is asked twice. nfox remembers which page of the device was opened or saved last, for each page that asks (N43).
 - **E14** A question covers the page, which receives nothing meanwhile.
+- **E23** When a page that has `audio` opens in a browser before the person did anything, a question comes first, with the name of the page: it says that the page has sound, and to touch the screen or press a key. Any touch, button or key starts the page from `t` = 0, except Escape, which goes back. This gesture does nothing else. The question does not come again until nfox is loaded again.
 - **E20** When a page leads out of nfox (P16), the person sees the whole address, then goes there, copies it, or stays. A page that comes with nfox, or with the site (T16), leads there at once. The address opens in the browser, beside nfox, which stays as it is. When the device cannot open it, the person is told, and can copy it.
 
 ## Sharing
 
-- **E15** A share link (F30, F31) opens the page at once. The page is not kept on the device until the person remixes it.
+- **E15** A share link (F30, F31) opens the page at once, or after one gesture when it has sound (E23). The page is not kept on the device until the person remixes it.
 - **E16** Making a link warns when it is longer than 2,000 characters, as some apps cut it, and refuses beyond 32,000: the text of the page can be sent instead.
 - **E17** Making a link with a password says that nobody can find a lost password again.

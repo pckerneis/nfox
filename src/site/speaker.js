@@ -33,6 +33,11 @@ export class Speaker {
         );
     }
 
+    /** Whether the person did nothing yet: a page with sound asks for a gesture (E23). */
+    get isMute() {
+        return this.context === null;
+    }
+
     /** For a page that starts: `Infinity` while what is played is lost (C12). Before the person does something, nothing waits. */
     open() {
         if (!this.context || this.failed) return 0;

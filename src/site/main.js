@@ -115,6 +115,7 @@ const shell = new Shell({
     },
     play: bytes => speaker.play(bytes),
     open: () => speaker.open(),
+    isMute: () => speaker.isMute,
     home,
     notes: storage ? [] : ["this browser keeps nothing: your pages will be lost"],
     quit: null,

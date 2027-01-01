@@ -175,6 +175,50 @@ export class Choice {
     }
 }
 
+/** A page with sound, that starts with any gesture (E23). */
+export class Start {
+    /**
+     * @param {string} title
+     * @param {() => void} done
+     * @param {() => void} back
+     */
+    constructor(title, done, back) {
+        this.title = title;
+        this.done = done;
+        this.back = back;
+        this.hint = "any key play  Esc back";
+    }
+
+    /** @param {Screen} screen */
+    draw(screen) {
+        const { left, width } = column(screen);
+        const title = wrap(this.title, width);
+        const text = wrap("This page has sound.", width);
+        const fingers = screen.step > 1;
+        const how = fingers ? "touch the screen to play" : "press a key or click to play";
+        let y = firstLine(screen, title.length + text.length + 3);
+        for (const line of title) screen.write(left, y++, line, TITLE);
+        y++;
+        for (const line of text) screen.write(left, y++, line, TEXT);
+        screen.write(left, ++y, cut(` ${how}`, width).padEnd(width), CHOSEN);
+    }
+
+    /** @param {Key} key */
+    key({ key }) {
+        if (key === "Escape") this.back();
+        // Alone, these often belong to the browser or to the system.
+        else if (!["Shift", "Control", "Alt", "AltGraph", "Meta", "CapsLock"].includes(key)) this.done();
+    }
+
+    type() {}
+    touch() {
+        this.done();
+    }
+    wheel() {
+        return 0;
+    }
+}
+
 /** A question whose answer is typed: a name or a password. */
 export class Ask {
     /**

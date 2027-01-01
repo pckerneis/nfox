@@ -263,7 +263,9 @@ test("C12: in a browser, a page waits for the sound once the person did somethin
     });
     const speaker = new Speaker();
     assert.equal(speaker.open(), 0);
+    assert.ok(speaker.isMute);
     speaker.wake();
+    assert.ok(!speaker.isMute);
     assert.equal(speaker.open(), Infinity);
     // It cannot play: nothing waits any more.
     await new Promise(resolve => setTimeout(resolve, 0));
