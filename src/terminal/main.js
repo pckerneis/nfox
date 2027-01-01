@@ -11,6 +11,7 @@ import { kindOfLink, LONG_LINK, MAX_LINK, makeLink } from "../shell/link.js";
 import { freeName, fromFileName, toFileName, toName } from "../shell/names.js";
 import { Shell } from "../shell/shell.js";
 import { openFolder, readText, stampOf } from "./folder.js";
+import { PICTURES as GIF_PICTURES, makeGif, readGifOptions } from "./gif.js";
 import { preview } from "./preview.js";
 import { makeSite } from "./site.js";
 import { Speaker } from "./speaker.js";
@@ -78,7 +79,18 @@ It needs the program ffmpeg.
 --size <size>     its size in pixels, 1080x1920 when it is not there`,
         options: ["from", "to", "size"],
         words: 1,
-        run: ([name], values) => video(name, values),
+        run: ([name], values) => film(name, "mp4", PICTURES, () => readOptions(values), makeVideo),
+    },
+    gif: {
+        usage: "gif <page>",
+        help: `Makes an animated GIF of a page, in the folder you are in.
+It has the size of the page, pixel for pixel, and no sound.
+
+--from <time>     where it starts: 64, or 1:04. The start of the page when it is not there
+--to <time>       where it ends: 10 seconds later when it is not there`,
+        options: ["from", "to"],
+        words: 1,
+        run: ([name], values) => film(name, "gif", GIF_PICTURES, () => readGifOptions(values), makeGif),
     },
     serve: {
         usage: "serve",
@@ -109,6 +121,7 @@ nfox <page>          plays a page: its name, the path of its file, a share link,
 nfox share <page>    writes the share link of a page
 nfox import <file>   makes a page of a drawing in XBIN
 nfox video <page>    makes a video of a page
+nfox gif <page>      makes an animated GIF of a page
 nfox serve           shows your pages in a browser of this computer
 nfox site <where>    makes a site of your pages
 
@@ -300,21 +313,29 @@ function importXbin(file) {
     }
 }
 
-/** Makes a video of a page (T21). @param {string} name @param {Values} told */
-async function video(name, told) {
+/**
+ * Makes a file of a page that plays alone: a video (T21) or a GIF (T22).
+ * @template {{ first: number, last: number }} Options
+ * @param {string} name
+ * @param {string} ending That of the file.
+ * @param {number} pictures How many there are in a second.
+ * @param {() => Options} read Reads what was told.
+ * @param {(text: string, file: string, options: Options & { tell: (picture: number) => void }) => Promise<void>} make
+ */
+async function film(name, ending, pictures, read, make) {
     // What is being made is then taken away.
     for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => process.exit(1));
     const { isTTY } = process.stderr;
     try {
-        const options = readOptions(told);
+        const options = read();
         const page = await readNamed(name);
-        const isTaken = (/** @type {string} */ one) => existsSync(toFileName(one).replace(/js$/, "mp4"));
-        const file = resolve(toFileName(freeName(page.name, isTaken)).replace(/js$/, "mp4"));
+        const isTaken = (/** @type {string} */ one) => existsSync(toFileName(one).replace(/js$/, ending));
+        const file = resolve(toFileName(freeName(page.name, isTaken)).replace(/js$/, ending));
         /** @param {number} picture */
         const tell = picture => {
-            if (isTTY && picture % PICTURES === 0) process.stderr.write(`\r${Math.floor((100 * picture) / options.last)} %`);
+            if (isTTY && picture % pictures === 0) process.stderr.write(`\r${Math.floor((100 * picture) / options.last)} %`);
         };
-        await makeVideo(page.text, file, { ...options, tell });
+        await make(page.text, file, { ...options, tell });
         if (isTTY) process.stderr.write("\r\x1b[K");
         process.stdout.write(`${file}\n`);
     } catch (error) {

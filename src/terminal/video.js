@@ -6,12 +6,11 @@ import { constants, copyFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { toByte } from "../engine/colours.js";
-import { Engine, RATE } from "../engine/engine.js";
-import { readPage } from "../engine/page.js";
-import { quickjs } from "../node/quickjs.js";
+import { RATE } from "../engine/engine.js";
 import { CELL } from "../shell/fit.js";
 import { Screen } from "../shell/screen.js";
 import { Sound } from "../shell/sound.js";
+import { openAlone, readMoment } from "./alone.js";
 import { FONT } from "./images.js";
 
 /** @import { Picture } from "../engine/engine.js" */
@@ -34,15 +33,6 @@ const MISSING = "a video needs the program ffmpeg: see https://ffmpeg.org/downlo
 
 /** @typedef {{ width: number, height: number }} Size */
 
-/**
- * @param {string} text Seconds, `1:04` or `1:02:03`, with a fraction or not.
- * @returns {number} In seconds.
- */
-export function readTime(text) {
-    if (!/^(\d+:){0,2}\d+(\.\d+)?$/.test(text)) throw new Error(`"${text}" is not a time: write 64, or 1:04`);
-    return text.split(":").reduce((sum, part) => 60 * sum + Number(part), 0);
-}
-
 /** @param {string} text @returns {Size} */
 export function readSize(text) {
     const [, width, height] = (/^(\d+)x(\d+)$/i.exec(text) ?? []).map(Number);
@@ -57,12 +47,7 @@ export function readSize(text) {
  * @param {{ from?: string, to?: string, size?: string }} told
  */
 export function readOptions({ from, to, size }) {
-    const start = from === undefined ? 0 : readTime(from);
-    const end = to === undefined ? start + USUAL : readTime(to);
-    const first = Math.round(start * PICTURES);
-    const last = Math.round(end * PICTURES);
-    if (last <= first) throw new Error("a video ends after it starts: --to is later than --from");
-    return { first, last, size: size === undefined ? SIZE : readSize(size) };
+    return { ...readMoment({ from, to }, PICTURES, USUAL), size: size === undefined ? SIZE : readSize(size) };
 }
 
 /**
@@ -103,9 +88,6 @@ export function toPixels(picture, t, { width, height, x: left, y: top }) {
     }
     return pixels;
 }
-
-/** The tick of a picture. @param {number} picture */
-const tickOf = picture => Math.round((picture * RATE) / PICTURES);
 
 /**
  * The sound of a video, as whole numbers of 16 bits.
@@ -174,17 +156,7 @@ function ffmpeg(args) {
  * @param {(picture: number) => void} [options.tell] Told where it is.
  */
 export async function makeVideo(text, file, { first, last, size, tell = () => {} }) {
-    const engine = new Engine(quickjs, readPage(text), {
-        date: Date.now(),
-        offset: date => -new Date(date).getTimezoneOffset(),
-        // Always the same, so that a video can be made again.
-        seed: 1,
-    });
-    const check = () => {
-        const { mistake } = engine;
-        if (mistake) throw new Error(mistake.line ? `line ${mistake.line}: ${mistake.message}` : mistake.message);
-    };
-    check();
+    const { engine, tickOf, play } = openAlone(text, PICTURES);
     const place = placeIn(engine, size);
     const { width, height, scale } = place;
     const whole = Math.ceil(scale);
@@ -211,14 +183,9 @@ export async function makeVideo(text, file, { first, last, size, tell = () => {}
     ]);
     try {
         const bytes = new Uint8Array(engine.hasSound ? tickOf(last) : 0);
-        // A page can keep what it drew and played: all is made from the start, as when it is played.
-        for (let i = 0; i < last; i++) {
-            const t = tickOf(i);
-            const picture = engine.picture(t);
-            check();
+        for (const { i, t, picture, sound } of play(last)) {
             if (i >= first) await program.write(toPixels(picture, t, place));
-            if (engine.hasSound) bytes.set(engine.sound(t, tickOf(i + 1) - t), t);
-            check();
+            if (sound) bytes.set(sound, t);
             tell(i);
         }
         await program.end();

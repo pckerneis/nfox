@@ -13,6 +13,7 @@ import { Screen } from "../src/shell/screen.js";
 import { Sound } from "../src/shell/sound.js";
 import { CharacterPainter, nearest256 } from "../src/terminal/characters.js";
 import { openFolder } from "../src/terminal/folder.js";
+import { Gif, readGifOptions } from "../src/terminal/gif.js";
 import { FONT, toPng } from "../src/terminal/images.js";
 import { InputReader } from "../src/terminal/input.js";
 import { preview } from "../src/terminal/preview.js";
@@ -794,5 +795,141 @@ process.stdin.on("end", () => require("node:fs").writeFileSync(process.argv.at(-
         assert.match(run(bin, "late", "--to", "1").stderr, /line 5: /);
         assert.match(run(folder, "one").stderr, /needs the program ffmpeg/);
         for (const name of ["wrong", "late", "one 3"]) assert.ok(!existsSync(join(folder, `${name}.mp4`)), name);
+    });
+});
+
+/**
+ * Reads a GIF as a browser does: what is seen after each picture, and how long it stays.
+ * @param {Buffer} file
+ */
+function readGif(file) {
+    assert.equal(file.toString("latin1", 0, 6), "GIF89a");
+    const width = file.readUInt16LE(6);
+    const height = file.readUInt16LE(8);
+    const seen = Buffer.alloc(width * height * 3);
+    const pictures = [];
+    let delay = 0;
+    let at = 13;
+    const blocks = () => {
+        const parts = [];
+        for (; file[at] !== 0; at += file[at] + 1) parts.push(file.subarray(at + 1, at + 1 + file[at]));
+        at++;
+        return Buffer.concat(parts);
+    };
+    while (file[at] !== 0x3b) {
+        if (file[at] === 0x21) {
+            if (file[at + 1] === 0xf9) delay = file.readUInt16LE(at + 4);
+            at += 2;
+            blocks();
+            continue;
+        }
+        assert.equal(file[at], 0x2c);
+        const [left, top, across] = [1, 3, 5].map(place => file.readUInt16LE(at + place));
+        const table = file.subarray(at + 10, at + 10 + 96);
+        at += 106;
+        const bits = file[at++];
+        const data = blocks();
+        /** @type {number[][]} */
+        let known = [];
+        let size = 0;
+        const clear = () => {
+            known = Array.from({ length: (1 << bits) + 2 }, (_, i) => [i]);
+            size = bits + 1;
+        };
+        clear();
+        /** @type {number[]} */
+        const numbers = [];
+        /** @type {number[] | null} */
+        let last = null;
+        for (let bit = 0; ; ) {
+            let code = 0;
+            for (let i = 0; i < size; i++, bit++) code |= ((data[bit >> 3] >> (bit & 7)) & 1) << i;
+            if (code === 1 << bits) {
+                clear();
+                last = null;
+                continue;
+            }
+            if (code === (1 << bits) + 1) break;
+            assert.ok(code < known.length || (last && code === known.length), "a code that nobody knows");
+            /** @type {number[]} */
+            const run = known[code] ?? [...(last ?? []), (last ?? [])[0]];
+            if (last && known.length < 4096) known.push([...last, run[0]]);
+            if (known.length === 1 << size && size < 12) size++;
+            for (const number of run) numbers.push(number);
+            last = run;
+        }
+        for (const [i, number] of numbers.entries())
+            if (number !== 16)
+                table.copy(seen, ((top + Math.floor(i / across)) * width + left + (i % across)) * 3, number * 3, number * 3 + 3);
+        pictures.push({ delay, pixels: Buffer.from(seen) });
+    }
+    return { width, height, pictures };
+}
+
+test("T22: a GIF is told its moment", () => {
+    assert.deepEqual(readGifOptions({}), { first: 0, last: 250 });
+    assert.deepEqual(readGifOptions({ from: "1:04", to: "1:05.2" }), { first: 1600, last: 1630 });
+    assert.throws(() => readGifOptions({ from: "9", to: "8" }));
+});
+
+test("T22: a GIF keeps each pixel, however large and varied it is", () => {
+    const [width, height] = [320, 200];
+    let chance = 1;
+    // Noise fills the table of the format many times; the others are still, or change in one place.
+    const noise = Buffer.alloc(width * height * 3);
+    for (let at = 0; at < noise.length; at += 3) {
+        chance = (chance * 48271) % 2147483647;
+        noise.writeUIntBE(((chance >> 8) % 16) << 16, at, 3);
+    }
+    const dot = Buffer.from(noise);
+    dot.writeUIntBE(0x123456, (100 * width + 50) * 3, 3);
+    const plain = Buffer.alloc(noise.length, 7);
+    const gif = new Gif(width, height);
+    for (const pixels of [noise, noise, Buffer.from(noise), dot, plain, noise]) gif.add(pixels);
+    const { pictures } = readGif(gif.end());
+    assert.deepEqual(
+        pictures.map(({ delay }) => delay),
+        [12, 4, 4, 4],
+    );
+    for (const [i, pixels] of [noise, dot, plain, noise].entries()) assert.ok(pictures[i].pixels.equals(pixels), `picture ${i}`);
+
+    // Runs of every length end where the size of codes may change.
+    for (let length = 1; length < 1500; length++) {
+        const small = new Gif(length, 1);
+        const pixels = noise.subarray(0, length * 3);
+        small.add(pixels);
+        assert.ok(readGif(small.end()).pictures[0].pixels.equals(pixels), `${length} pixels`);
+    }
+});
+
+test("T22: the command writes a GIF of the size of the page, with the colours of each moment", () => {
+    inFolder(folder => {
+        const page = '/* nfox 1 */\n/* drawing\n█\n*/\nink("█", t => { palette[1] = [t < 12000 ? 63 : 0, 0, 63]; return 1; })';
+        writeFileSync(join(folder, "one.js"), page);
+        writeFileSync(join(folder, "late.js"), '/* nfox 1 */\n/* drawing\n#\n*/\nshow("#", t => t > 4000 ? nowhere() : 1)');
+        /** @param {...string} words */
+        const run = (...words) =>
+            spawnSync(process.execPath, [new URL("../src/terminal/main.js", import.meta.url).pathname, "gif", ...words], {
+                cwd: folder,
+                // No other program is needed.
+                env: { ...process.env, PATH: folder },
+                encoding: "utf8",
+            });
+        for (const name of ["one.gif", "one 2.gif"]) {
+            assert.match(run("one", "--from", "1", "--to", "2").stdout, new RegExp(`/${name}\n$`));
+            const { width, height, pictures } = readGif(readFileSync(join(folder, name)));
+            // The smallest page, 40 columns and one line.
+            assert.deepEqual([width, height], [320, 16]);
+            assert.deepEqual(
+                pictures.map(({ delay, pixels }) => [delay, pixels.readUIntBE(0, 3)]),
+                [
+                    [52, 0xff00ff],
+                    [48, 0x0000ff],
+                ],
+            );
+        }
+        assert.match(run("late").stderr, /line 5: /);
+        assert.ok(!existsSync(join(folder, "late.gif")));
+        assert.match(run("one", "--size", "64x64").stderr, /no option --size/);
     });
 });
