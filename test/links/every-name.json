@@ -1,0 +1,118 @@
+{
+  "link": "https://pckerneis.github.io/nfox/#~1eJx1VMtu4zYU3fMrztBIIEqCHo7HcTSVnUEfQBfFLKZdFK5RMBZtCZEplaTHNhLvu51FB-i6QH9h9vMp-ZKCkqU4A1Q2JPLew8PLew-v-CDUAZJvBAlduar2hG9NXqkEdpwJvVRFbYpKJthqoSH4Mm_gMDk34Kj5WmBVyEz7BOAyw44fNKoVdqowhVx3mAZvd8Ay53ItNHa5kCgMNP8gNApDfhVcJRhGw2vihmRZSW1QFlIgxQOM2JsElPqo5PfSCOUYhgdoXmRIG1hgIfBAX9E3Z4YUlOKIIymFgUSKUex3yyydUbwokSLyoY2otR2S0EWm-K6QawK9rJRIMBgMgDm8GAv7XVftdyfusCCY4vfTAzx9-vjVH-Du059_3QGW5Mvn7kfaQHB7e3sLPBwtYVUL2VLbxGBBmscNic6rnUMHgwH14TCkU0hGCnnf2eIRPMRjRky1XeYObWPtwQ-QnvcGG7Gp1CGwiZA4noHtgagPGspinZvZvTik15crVW3SpShLrugZtjl0z0xzY2qdhKHY801dimBZbcJneJeYHn8vDncVV1lgj-rYSjF2Ot3_Y1eFKDOkaVtrzDB_UXO7Io4XSJ4r33HaFPd8Tb4fHyG3ZclIpvjaoU-fPlq_8bH3cfCxKpQ2p5y16vDS1ogZ4ggJYpu5lt0Ne-45_WZqwxguWF-s3tkQdfYvn882bNzOHp4dXmBoz0af_v63pULSzP6xs6gntoLpqf_YCnUI7sUBnr1cSs-vFvA6Ac_jxTzuFz4c-2V3W2MqGXDMQN9SJCf5XyCOopOwvo7ygGkTn80eEtiYDUJMoijCJa7xiAkjwvYUZ_h6_Ky8htnzXuit1XkfzaooRSsIxkg7ke8sJH1maS9t42x6kNeObbGDUsi1yXF83qC9Pi83sDaHhm7biWK4IWWMLLdKVyrQtRB2g5txFPW2pRJCOqOJj5seyI0z9DFigU1SPPIRs8AcauFQXVa73-Sp9VEW7HhhnEkUseCutOAO94p2lhUvtWBBzTPnqvPOKCM1L4UxYj5eIMV8fOXj6spHtOgdsXWYRncG0ykmuISFRT5G0YKc7rkWbQrPp7MZImZ7RQfKuLFNVoodvuNGOPYV_PLzt47txQ1jzFhgqh_fv3tvVCHXDiN8mxVVF4GBi9Eo6qRwYTOLse1HN2N4-ImbPNCFdKxYXkcMLoZNj615LRRBHMex7XChi0LeE7TPcDgkhGD0g3X9BxKO7Sw",
+  "query": "key=7",
+  "pictures": [
+    { "t": 0 },
+    { "t": 400, "before": [["touch", 15, 0], ["touch", 5, 1], ["type", "hey"]] },
+    { "t": 2000, "before": [["enter"], ["down", 13, 1], ["move", 17, 3], ["up"], ["leave"], ["press", "a", true]] },
+    {
+      "t": 9000,
+      "before": [["touch", 22, 0], ["touch", 31, 0], ["touch", 20, 2], ["press", "a", false], ["give", "night", "other", false]]
+    },
+    { "t": 12000, "before": [["give", "night", "some text", true]] },
+    { "t": 16000, "before": [["touch", 30, 2]] }
+  ],
+  "sound": { "from": 16000, "length": 4000, "margin": 0 },
+  "played": {
+    "name": "every name",
+    "text": "15c50149d70950f7",
+    "pictures": [
+      {
+        "lines": [
+          " score:  41  [ +1 ]  [ go ]  [ web ]",
+          " >           ░░░░░░  a<>b   0  ♣♦♣♦♣",
+          " said  7♥>    1  [ open ]  [ save ]",
+          "",
+          "",
+          "",
+          "",
+          "",
+          ""
+        ],
+        "colours": "a5a6faf37fdb20ba"
+      },
+      {
+        "lines": [
+          " score:  42  [ +1 ]  [ go ]  [ web ]",
+          " > hey_      ░░░░░░  a<>b   0  ♣♦♣♦♣",
+          " said  7♥>    2  [ open ]  [ save ]",
+          "",
+          "",
+          "",
+          "",
+          "",
+          ""
+        ],
+        "colours": "03eb6a01e96f9dc4"
+      },
+      {
+        "lines": [
+          " score:  42  [ +1 ]  [ go ]  [ web ]",
+          " >           ░░░░░░  a<>b  14  ♣♦♣♦♣",
+          " hey!  7♥>   A   [ open ]  [ save ]",
+          "",
+          "  slow",
+          "writing",
+          "",
+          "",
+          ""
+        ],
+        "colours": "96e23819cb5beb41"
+      },
+      {
+        "lines": [
+          " score:  42  [ +1 ]  [ go ]  [ web ]",
+          " >           ░░░░░░  a<>b  14  ♣♦♣♦♣",
+          " hey!  7♥>   36  [ open ]  [ save ]",
+          "",
+          "  slow",
+          "writing!?",
+          "",
+          "",
+          ""
+        ],
+        "colours": "ff8dfb8a7c5c2cdb"
+      },
+      {
+        "lines": [
+          " score:  42  [ +1 ]  [ go ]  [ web ]",
+          " >           ░░░░░░  a<>b  14  ♣♦♣♦♣",
+          " nigh  7♥>   47  [ open ]  [ save ]",
+          "",
+          "  slow",
+          "writing!?",
+          "",
+          "",
+          ""
+        ],
+        "colours": "f7460ffdd1f6625f"
+      },
+      {
+        "lines": [
+          " score:  42  [ +1 ]  [ go ]  [ web ]",
+          " >           ░░░░░░  a<>b  14  ♣♦♣♦♣",
+          " nigh  7♥>   63  [ open ]  [ save ]",
+          "",
+          "  slow",
+          "writing!?",
+          "",
+          "",
+          ""
+        ],
+        "colours": "cf2ef7512895b771"
+      }
+    ],
+    "sound": [
+      87, 154, 147, 123, 87, 124, 114, 117, 115, 159, 125, 93, 79, 143, 144, 130, 98, 128, 108, 106, 109, 163, 136, 101, 76, 133, 136, 131,
+      109, 138, 108, 96, 98, 162, 144, 111, 79, 125, 125, 127, 115, 149, 114, 92, 87, 154, 147, 122, 87, 124, 114, 117, 115, 159, 125, 93,
+      79, 144, 144, 130, 98, 128, 108, 106, 109, 163, 136, 100, 76, 133, 136, 131, 108, 138, 108, 97, 99, 162, 144, 111
+    ],
+    "requests": [
+      { "kind": "go", "address": "/night?key=7&from=cellar" },
+      { "kind": "web", "address": "https://example.com/" },
+      { "kind": "open" },
+      { "kind": "save", "text": "/* nfox 1 */" }
+    ],
+    "memory": "{\"seen\":1,\"date\":\"2027-01-01T00:00:00.000Z\",\"n\":42}"
+  }
+}
