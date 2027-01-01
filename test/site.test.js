@@ -7,6 +7,7 @@ import { sizeFor } from "../src/shell/fit.js";
 import { Pad } from "../src/shell/pad.js";
 import { Screen } from "../src/shell/screen.js";
 import { changed, drawLines } from "../src/site/pixels.js";
+import { Speaker } from "../src/site/speaker.js";
 import { openStore } from "../src/site/store.js";
 import { difference } from "../src/site/typing.js";
 import { layOut } from "../src/site/view.js";
@@ -238,4 +239,25 @@ test("C10: the queue of the browser plays all the samples in order, and drops wh
     assert.deepEqual(play(), [9, 0, 0, 0, 0, 0, 0, 0]);
     queue.port.onmessage({ data: Float32Array.from({ length: 300 }, (_, i) => i) });
     assert.equal(play()[0], 200);
+});
+
+test("C12: in a browser, a page waits for the sound once the person did something", async context => {
+    const before = Object.getOwnPropertyDescriptor(globalThis, "AudioContext");
+    context.after(() => {
+        if (before) Object.defineProperty(globalThis, "AudioContext", before);
+        else Reflect.deleteProperty(globalThis, "AudioContext");
+    });
+    Object.assign(globalThis, {
+        AudioContext: class {
+            state = "suspended";
+            audioWorklet = { addModule: () => Promise.reject(new Error("no")) };
+        },
+    });
+    const speaker = new Speaker();
+    assert.equal(speaker.open(), 0);
+    speaker.wake();
+    assert.equal(speaker.open(), Infinity);
+    // It cannot play: nothing waits any more.
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.equal(speaker.open(), 0);
 });

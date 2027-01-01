@@ -275,6 +275,7 @@ async function run(name) {
         },
         visit,
         play: bytes => speaker.play(bytes),
+        open: () => speaker.open(),
         notes: terminal.notes,
         quit: leave,
     });

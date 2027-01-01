@@ -43,6 +43,8 @@ import { Screen } from "./screen.js";
  * @property {(text: string) => Promise<boolean>} copy
  * @property {(address: string) => Promise<boolean>} visit Opens a web address in the browser, and says whether it could (E20).
  * @property {(bytes: Uint8Array) => void} play Sound, one block after the other.
+ * @property {() => number} [open] Opens the sound for a page that starts (C12). It gives how long `t` has to wait once the
+ * first block is played, in milliseconds, or `Infinity` while what is played would be lost.
  * @property {string} [home] The page that a site of one's own opens on (E19), among the examples.
  * @property {string[]} notes What this device cannot do (T10).
  * @property {(() => void) | null} quit

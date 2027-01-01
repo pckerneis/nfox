@@ -684,6 +684,47 @@ test("T15: a touch is heard at most 0.2 seconds later", () => {
     assert.equal(it.heard.at(-1), 200);
 });
 
+test("C12: a page waits for the sound of the device, and is heard from its first byte", () => {
+    const it = setUp({ a: page("######", "show('######', t => t); audio = t => t"), b: page("######", "show('######', t => t)") });
+    let wait = Infinity;
+    it.device.open = () => wait;
+    it.choose("a");
+    it.wait();
+    it.wait(500);
+    assert.equal(it.lines[9], "0");
+    assert.equal(it.heard.length, 0);
+    wait = 50;
+    it.wait(16);
+    assert.deepEqual(it.heard.slice(0, 3), [0, 1, 2]);
+    const { length } = it.heard;
+    it.wait(40);
+    assert.equal(it.lines[9], "0");
+    assert.equal(it.heard.length, length, "nothing more is given while t waits");
+    it.wait(20);
+    assert.equal(it.lines[9], "80");
+    assert.deepEqual(
+        it.heard,
+        Array.from(it.heard, (_, i) => i & 255),
+    );
+
+    // Starting again waits again, for 3 seconds at most.
+    wait = Infinity;
+    it.shell.play?.again();
+    it.wait();
+    it.wait(2990);
+    assert.equal(it.lines[9], "0");
+    it.wait(10);
+    it.wait(100);
+    assert.equal(it.lines[9], "800");
+
+    // A page without sound does not wait.
+    it.press("Escape");
+    it.choose("b");
+    it.wait();
+    it.wait(100);
+    assert.equal(it.lines[9], "800");
+});
+
 test("a field moves and erases with the usual keys", () => {
     /** @param {string} text With | for the caret. @param {string} key @param {{ shift?: boolean, ctrl?: boolean }} [held] */
     const after = (text, key, held) => {
