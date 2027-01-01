@@ -159,7 +159,10 @@ test("E22: a list that is too high has a bar, that the mouse drags", () => {
 });
 
 test("E8: characters are enlarged by a whole number, that no page changes", () => {
-    assert.deepEqual([10, 16, 20, 34, 48].map(scaleFor), [1, 1, 1, 2, 3]);
+    assert.deepEqual(
+        [10, 16, 20, 34, 48].map(height => scaleFor(height)),
+        [1, 1, 1, 2, 3],
+    );
 });
 
 test("E9: the last line has the name, the keys, and messages", () => {
